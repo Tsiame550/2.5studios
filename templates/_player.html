@@ -1,6 +1,6 @@
 {# Audition player. One shared <audio>; main.js drives every .ap on the page.
    dock():   the compact bar fixed to the bottom of the shell; any .play-btn[data-src] loads into it.
-   inline(): a self-contained player for a single track (product page). #}
+   inline(): controls for the shared player on a track page. #}
 {% macro controls(heart=True) -%}
 <button class="ap-play" type="button" data-ap-play aria-label="Play preview" aria-pressed="false">
   <svg class="i-play" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
@@ -36,6 +36,46 @@
 </button>
 {%- endmacro %}
 
+{% macro queue_toggle(cls='btn btn-sm btn-outline') -%}
+<button type="button" class="{{ cls }} queue-toggle" data-queue-open aria-haspopup="dialog" aria-controls="preview-queue" hidden>
+  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h8m9-2-3 2.5 3 2.5z"/></svg>
+  <span>Queue<span data-queue-count></span></span>
+</button>
+{%- endmacro %}
+
+{% macro queue_add(title, cls='btn btn-sm btn-outline') -%}
+<button type="button" class="{{ cls }} queue-add" data-queue-add aria-pressed="false" aria-label="Add {{ title }} to queue" title="Add to queue" hidden>
+  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path class="queue-plus" d="M12 6v12M6 12h12"/><path class="queue-check" d="m5 12 4 4 10-10"/></svg>
+  <span>Add to queue</span>
+</button>
+{%- endmacro %}
+
+{% macro queue_dialog() -%}
+<dialog class="preview-queue" id="preview-queue" aria-labelledby="preview-queue-title">
+  <header class="queue-heading">
+    <h2 id="preview-queue-title">Preview queue</h2>
+    <form method="dialog"><button class="btn btn-sm btn-outline" type="submit" autofocus>Close</button></form>
+  </header>
+  <p class="queue-empty" data-queue-empty>Add previews from Discover or a track page.</p>
+  <ol class="queue-list" data-queue-list></ol>
+  <p class="queue-feedback" data-queue-feedback role="status"></p>
+  <template data-queue-row>
+    <li class="queue-row">
+      <div class="queue-track">
+        <button class="ap-icon-btn" type="button" data-queue-action="play">{% include "_play_icons.html" %}</button>
+        <div class="queue-meta"><strong data-queue-title></strong><span data-queue-artist></span></div>
+      </div>
+      <div class="queue-actions">
+        <button class="ap-icon-btn" type="button" data-queue-action="up" title="Move up">↑</button>
+        <button class="ap-icon-btn" type="button" data-queue-action="down" title="Move down">↓</button>
+        <button class="ap-icon-btn" type="button" data-queue-action="remove" title="Remove">×</button>
+      </div>
+    </li>
+  </template>
+</dialog>
+<p class="visually-hidden" data-queue-announcement role="status"></p>
+{%- endmacro %}
+
 {% macro dock() -%}
 <div class="ap ap-dock" id="dock" data-ap="dock" role="region" aria-label="Preview player" hidden>
   <a class="ap-cover" data-ap-cover href="#" tabindex="-1" aria-hidden="true"></a>
@@ -47,6 +87,7 @@
   <div class="ap-tools">
     {{ volume() }}
     {{ heart() }}
+    {{ queue_toggle("ap-icon-btn queue-toggle-icon") }}
     <button class="ap-icon-btn ap-close" type="button" data-ap-close aria-label="Close player">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
@@ -55,9 +96,10 @@
 {%- endmacro %}
 
 {% macro inline(p, src, peaks, on=False) -%}
-<div class="ap ap-inline" data-ap="inline" data-src="{{ src }}" data-pid="{{ p.id }}" data-title="{{ p.title }}" data-peaks="{{ peaks|tojson|forceescape }}" data-autopeaks>
+{% set cover = cover_src(p) %}
+<div class="ap ap-inline" data-ap="inline" data-src="{{ src }}" data-pid="{{ p.id }}" data-title="{{ p.title }}" data-seller="{{ p.seller }}" data-url="{{ url_for('product', pid=p.id) }}" data-bg="{% if cover %}url('{{ cover }}'){% else %}{{ p.id|cover_bg }}{% endif %}" data-peaks="{{ peaks|tojson|forceescape }}">
   <div class="ap-main">{{ controls() }}{{ wave_block() }}</div>
-  <div class="ap-tools">{{ volume() }}{{ heart(p.id, on) }}</div>
+  <div class="ap-tools">{{ volume() }}{{ heart(p.id, on) }}{{ queue_add(p.title) }}</div>
   <span class="ap-status" data-ap-status role="status"></span>
 </div>
 {%- endmacro %}

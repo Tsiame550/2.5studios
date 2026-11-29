@@ -1,5 +1,6 @@
 {% extends "shell.html" %}
 {% from "_icons.html" import icon %}
+{% from "_player.html" import queue_toggle %}
 {% from "_ad.html" import ad_slot %}
 {% block title %}Discover · 2.5 Studios{% endblock %}
 {% block content %}
@@ -48,6 +49,7 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
         Filters <span class="filters-count" data-filters-count hidden></span>
       </button>
+      {{ queue_toggle() }}
       <noscript><button class="btn btn-sm" type="submit">Apply</button></noscript>
     </div>
 

@@ -8,7 +8,8 @@
   const favs = new Set((body.dataset.favs || '').split(',').filter(Boolean).map(Number));
   const peakCache = new Map();      // src -> { peaks, duration }
   const players = [];
-  let active = null;                // the Player whose track is loaded in <audio>
+  let dock;
+  let inline;
   let curSrc = '';
   let retryCount = 0;
   let pendingSeek = null;           // 0..1, applied once metadata is in
@@ -96,21 +97,21 @@
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
-      curSrc = ''; active = null; pendingSeek = null;
+      curSrc = '';
+      pendingSeek = null;
+      inline?.resetProgress();
       this.el.hidden = true;
       body.classList.remove('dock-open');
-      this.setPlaying(false);
-      this.paint(0);
-      syncButtons();
+      this.resetProgress();
+      if (queueFeedback) queueFeedback.textContent = '';
+      syncTransport();
     }
     open() { this.el.hidden = false; body.classList.add('dock-open'); fitDock(); }
     setTrack(track) {
       this.track = track;
-      this.showStatus('');
       this.drawPeaks(track.peaks);
-      this.paint(0);
-      if (this.cur) this.cur.textContent = '0:00';
-      if (this.dur) this.dur.textContent = track.duration ? fmt(track.duration) : '0:00';
+      this.resetProgress();
+      this.dur.textContent = '0:00';
       if (this.isDock) {
         this.titleEl.textContent = track.title || '';
         this.titleEl.href = track.url || '#';
@@ -136,6 +137,22 @@
       const upto = Math.round(f * this.bars.length);
       this.bars.forEach((b, i) => b.classList.toggle('played', i < upto));
       this.wave.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+    }
+    resetProgress() {
+      this.setPlaying(false);
+      this.paint(0);
+      this.cur.textContent = '0:00';
+      this.wave.setAttribute('aria-valuetext', '0:00');
+      this.showStatus('');
+    }
+    showProgress() {
+      if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
+      const current = fmt(audio.currentTime);
+      const duration = fmt(audio.duration);
+      this.paint(audio.currentTime / audio.duration);
+      this.cur.textContent = current;
+      this.dur.textContent = duration;
+      this.wave.setAttribute('aria-valuetext', `${current} of ${duration}`);
     }
     showStatus(message) {
       this.status.textContent = message;
@@ -178,7 +195,7 @@
       this.wave.addEventListener('pointercancel', up);
       this.wave.addEventListener('keydown', (e) => {
         if (!this.track) return;
-        const live = active === this && audio.duration;
+        const live = this.track.src === curSrc && audio.duration;
         const step = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }[e.key];
         if (step !== undefined) {
           e.preventDefault();
@@ -195,9 +212,12 @@
   }
 
   /* ---------- transport ---------- */
+  const isPlaying = () => !!curSrc && !audio.paused && !audio.error && !audio.ended;
+  const currentPlayers = () => players.filter((player) => curSrc && player.track?.src === curSrc);
   const syncButtons = () => {
+    players.forEach((player) => player.setPlaying(isPlaying() && player.track?.src === curSrc));
     document.querySelectorAll('.play-btn[data-src]').forEach((b) => {
-      const on = !!curSrc && b.dataset.src === curSrc && !audio.paused && !audio.error;
+      const on = isPlaying() && b.dataset.src === curSrc;
       b.classList.toggle('is-playing', on);
       b.setAttribute('aria-pressed', String(on));
       b.setAttribute('aria-label', `${on ? 'Pause' : 'Play'} preview of ${b.dataset.title}`);
@@ -206,86 +226,95 @@
     });
   };
 
-  const showPlaybackError = (player) => {
-    player.showStatus('Preview unavailable. Try playing again.');
-    player.setPlaying(false);
-    syncButtons();
+  const playbackStatus = (message) => {
+    currentPlayers().forEach((player) => player.showStatus(message));
+    if (queueFeedback) queueFeedback.textContent = message && dock?.track ? `${dock.track.title}: ${message}` : '';
   };
 
-  const play = (player) => {
-    const track = player.track;
-    player.showStatus('');
+  const showPlaybackError = () => {
+    playbackStatus('Preview unavailable. Try playing again.');
+    syncButtons();
+    syncQueuePlayback();
+  };
+
+  const play = () => {
+    const src = curSrc;
+    playbackStatus('');
     if (audio.error) {
-      // Chromium can reuse a failed media load for the same URL.
-      const retryUrl = new URL(track.src, location.href);
+      // Use a fresh resource URL so the browser doesn't cache a failed load.
+      const retryUrl = new URL(src, location.href);
       retryUrl.searchParams.set('retry', String(++retryCount));
       audio.src = retryUrl.href;
     }
     audio.play().catch((error) => {
-      if (error.name !== 'AbortError' && active === player && player.track === track) showPlaybackError(player);
+      if (error.name !== 'AbortError' && curSrc === src) showPlaybackError();
     });
   };
 
-  const startTrack = (player, seekTo = null) => {
-    const track = player.track;
-    if (active && active !== player) { active.setPlaying(false); active.paint(0); }
-    active = player;
-    pendingSeek = seekTo;
-    if (curSrc !== track.src) {
-      curSrc = track.src;
-      audio.src = track.src;
-      audio.currentTime = 0;
-      applyVolume();
-    }
-    player.open();
-    play(player);
-    if (!peakCache.has(track.src) && !track.real) {
-      decodePeaks(track.src).then((r) => {
-        if (!r) return;
-        track.real = true;
-        track.duration = r.duration;
-        if (player.track === track) { player.drawPeaks(r.peaks); if (player.dur) player.dur.textContent = fmt(r.duration); }
-      });
-    }
+  const loadWaveform = async (player, track) => {
+    const decoded = await decodePeaks(track.src);
+    if (!decoded || !player.el.isConnected || player.track !== track) return;
+    player.drawPeaks(decoded.peaks);
+    player.dur.textContent = fmt(decoded.duration);
+    if (curSrc === track.src) player.showProgress();
   };
 
-  const toggle = (player, track) => {
-    if (track && player.track !== track) player.setTrack(track);
-    if (!player.track) return;
-    if (active === player && curSrc === player.track.src) {
-      if (audio.paused || audio.error) play(player); else audio.pause();
-      return;
+  const startTrack = (track, seekTo = null) => {
+    if (!dock) return;
+    pendingSeek = seekTo;
+    if (curSrc !== track.src) {
+      playbackStatus('');
+      inline?.resetProgress();
+      curSrc = track.src;
+      dock.setTrack(track);
+      audio.src = track.src;
+      loadWaveform(dock, track);
     }
-    startTrack(player);
+    if (seekTo !== null && audio.duration) {
+      audio.currentTime = seekTo * audio.duration;
+      pendingSeek = null;
+    }
+    dock.open();
+    play();
+    syncTransport();
+  };
+
+  const toggle = (player) => {
+    if (!player.track) return;
+    if (curSrc === player.track.src && isPlaying()) audio.pause();
+    else startTrack(player.track);
   };
 
   const seek = (player, f) => {
-    if (active !== player || curSrc !== player.track.src) { startTrack(player, f); return; }
+    if (curSrc !== player.track.src) { startTrack(player.track, f); return; }
     if (audio.duration) audio.currentTime = f * audio.duration; else pendingSeek = f;
   };
 
-  audio.addEventListener('error', () => { if (active) showPlaybackError(active); });
-  audio.addEventListener('play', () => { if (active) active.setPlaying(true); syncButtons(); });
-  audio.addEventListener('pause', () => { if (active) active.setPlaying(false); syncButtons(); });
+  audio.addEventListener('error', () => { if (curSrc && audio.error) showPlaybackError(); });
+  audio.addEventListener('play', syncAfterAudioChange);
+  audio.addEventListener('pause', syncAfterAudioChange);
   audio.addEventListener('ended', () => {
-    if (!active) return;
-    active.setPlaying(false); active.paint(0);
-    if (active.cur) active.cur.textContent = '0:00';
+    if (!curSrc) return;
+    const next = queue.length ? neighbour(1) : null;
+    if (next) { startTrack(next); return; }
     audio.currentTime = 0;
-    syncButtons();
+    currentPlayers().forEach((player) => player.showProgress());
+    syncAfterAudioChange();
   });
   audio.addEventListener('loadedmetadata', () => {
-    if (!active) return;
-    if (active.dur) active.dur.textContent = fmt(audio.duration);
-    if (pendingSeek != null && audio.duration) { audio.currentTime = pendingSeek * audio.duration; pendingSeek = null; }
+    if (!curSrc) return;
+    if (pendingSeek != null && audio.duration) {
+      audio.currentTime = pendingSeek * audio.duration;
+      pendingSeek = null;
+    }
+    currentPlayers().forEach((player) => player.showProgress());
   });
-  audio.addEventListener('timeupdate', () => {
-    if (!active || !audio.duration) return;
-    const f = audio.currentTime / audio.duration;
-    active.paint(f);
-    if (active.cur) active.cur.textContent = fmt(audio.currentTime);
-    active.wave.setAttribute('aria-valuetext', `${fmt(audio.currentTime)} of ${fmt(audio.duration)}`);
-  });
+  audio.addEventListener('timeupdate', () => currentPlayers().forEach((player) => player.showProgress()));
+
+  function syncAfterAudioChange() {
+    syncButtons();
+    syncQueuePlayback();
+  }
 
   /* ---------- favourites ---------- */
   const syncFavs = () => {
@@ -326,20 +355,189 @@
     }
   };
 
+  const trackFrom = (el) => {
+    const { src, pid, title, seller, url, bg } = el.dataset;
+    let peaks;
+    try { peaks = JSON.parse(el.dataset.peaks || '[]'); } catch (err) { peaks = []; }
+    return { src, pid: Number(pid), title, seller, url, bg, peaks };
+  };
+
+  /* ---------- preview queue ---------- */
+  const queueDialog = document.querySelector('#preview-queue');
+  const queueList = queueDialog?.querySelector('[data-queue-list]');
+  const queueFeedback = queueDialog?.querySelector('[data-queue-feedback]');
+  const queueNotice = document.querySelector('[data-queue-announcement]');
+  const queueRow = queueDialog?.querySelector('[data-queue-row]');
+  const queueLimit = 100;
+  const queueKey = 'studios-preview-queue';
+  let queue = [];
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(queueKey) || '[]');
+    const local = (value) => typeof value === 'string' && /^\/(?![/\\])/.test(value);
+    if (Array.isArray(saved)) {
+      queue = saved.filter((track) => track && local(track.src) && local(track.url)
+        && Number.isInteger(track.pid) && typeof track.title === 'string').slice(0, queueLimit);
+    }
+  } catch (err) { /* The queue still works when storage is unavailable. */ }
+
+  const queueControls = () => document.querySelectorAll('[data-queue-add], [data-queue-open]');
+  const queueSource = (button) => button.closest('[data-ap="inline"]') || button.closest('.card')?.querySelector('.play-btn[data-src]');
+  const visiblePreviews = () => {
+    const tracks = new Map();
+    document.querySelectorAll('[data-listening-page="discover"] #results .play-btn[data-src]').forEach((button) => {
+      if (!tracks.has(button.dataset.src)) tracks.set(button.dataset.src, button);
+    });
+    return [...tracks.values()];
+  };
+  const neighbour = (direction) => {
+    if (queue.length) {
+      const index = queue.findIndex((track) => track.src === curSrc);
+      return queue[index + direction];
+    }
+    const previews = visiblePreviews();
+    const index = previews.findIndex((button) => button.dataset.src === curSrc);
+    const button = previews[index + direction];
+    return button && trackFrom(button);
+  };
+
+  function syncQueuePlayback() {
+    queueList?.querySelectorAll('.queue-row').forEach((row, index) => {
+      const track = queue[index];
+      const current = track.src === curSrc;
+      row.classList.toggle('is-current', current);
+      if (current) row.setAttribute('aria-current', 'true');
+      else row.removeAttribute('aria-current');
+      const on = current && isPlaying();
+      const button = row.querySelector('[data-queue-action="play"]');
+      button.classList.toggle('is-playing', on);
+      button.setAttribute('aria-label', `${on ? 'Pause' : 'Play'} ${track.title}`);
+    });
+  }
+
+  const syncTransport = () => {
+    dock?.el.querySelectorAll('[data-ap-skip]').forEach((button) => {
+      button.hidden = false;
+      button.disabled = !neighbour(Number(button.dataset.apSkip));
+    });
+    syncAfterAudioChange();
+  };
+  const syncQueueControls = () => {
+    if (!queueDialog?.showModal) return;
+    queueControls().forEach((button) => {
+      button.hidden = false;
+      if (button.hasAttribute('data-queue-open')) {
+        button.querySelector('[data-queue-count]').textContent = queue.length ? ` (${queue.length})` : '';
+        return;
+      }
+      const source = queueSource(button);
+      if (!source) return;
+      const queued = queue.some((track) => track.pid === Number(source.dataset.pid));
+      const label = queued ? 'Remove from queue' : 'Add to queue';
+      button.setAttribute('aria-pressed', String(queued));
+      button.setAttribute('aria-label', queued ? `Remove ${source.dataset.title} from queue` : `Add ${source.dataset.title} to queue`);
+      button.title = label;
+      button.querySelector('span').textContent = queued ? 'Queued' : label;
+    });
+  };
+
+  const renderQueue = () => {
+    if (!queueList) return;
+    const rows = queue.map((track, index) => {
+      const row = queueRow.content.firstElementChild.cloneNode(true);
+      row.dataset.index = index;
+      row.querySelector('[data-queue-title]').textContent = track.title;
+      row.querySelector('[data-queue-artist]').textContent = track.seller || '';
+      const up = row.querySelector('[data-queue-action="up"]');
+      const down = row.querySelector('[data-queue-action="down"]');
+      up.disabled = index === 0;
+      down.disabled = index === queue.length - 1;
+      up.setAttribute('aria-label', `Move ${track.title} up`);
+      down.setAttribute('aria-label', `Move ${track.title} down`);
+      row.querySelector('[data-queue-action="remove"]').setAttribute('aria-label', `Remove ${track.title}`);
+      return row;
+    });
+    queueList.replaceChildren(...rows);
+    queueDialog.querySelector('[data-queue-empty]').hidden = !!queue.length;
+    syncQueuePlayback();
+  };
+
+  const queueChanged = (message) => {
+    try { sessionStorage.setItem(queueKey, JSON.stringify(queue)); } catch (err) { /* Keep the in-memory queue. */ }
+    (queueDialog.open ? queueFeedback : queueNotice).textContent = message;
+    syncQueueControls();
+    renderQueue();
+    syncTransport();
+  };
+
+  queueList?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-queue-action]');
+    if (!button) return;
+    const index = Number(button.closest('.queue-row').dataset.index);
+    const track = queue[index];
+    const action = button.dataset.queueAction;
+    if (action === 'play') {
+      if (track.src === curSrc && isPlaying()) audio.pause();
+      else startTrack(track);
+      return;
+    }
+    queue.splice(index, 1);
+    let focusIndex = Math.min(index, queue.length - 1);
+    if (action !== 'remove') {
+      focusIndex = index + (action === 'up' ? -1 : 1);
+      queue.splice(focusIndex, 0, track);
+    }
+    queueChanged(action === 'remove' ? `Removed ${track.title} from the queue.` : `Moved ${track.title} to position ${focusIndex + 1}.`);
+    const row = queueList.children[focusIndex];
+    const target = row?.querySelector(`[data-queue-action="${action}"]`);
+    const focus = target && !target.disabled ? target : row?.querySelector('[data-queue-action="play"]');
+    (focus || queueDialog.querySelector('[autofocus]')).focus();
+  });
+
   document.addEventListener('click', (e) => {
     const heart = e.target.closest('[data-fav]');
     if (heart) { e.preventDefault(); toggleFav(heart); return; }
-    const btn = e.target.closest('.play-btn[data-src]');
-    if (!btn) return;
-    const dock = players.find((p) => p.isDock);
-    if (!dock) return;
-    let peaks = [];
-    try { peaks = JSON.parse(btn.dataset.peaks || '[]'); } catch (err) { /* placeholder wave */ }
-    const same = dock.track && dock.track.src === btn.dataset.src;
-    toggle(dock, same ? undefined : {
-      src: btn.dataset.src, pid: Number(btn.dataset.pid), title: btn.dataset.title, seller: btn.dataset.seller,
-      url: btn.dataset.url, bg: btn.dataset.bg, peaks, real: false, duration: 0,
-    });
+    const button = e.target.closest('.play-btn[data-src]');
+    if (button) {
+      const track = trackFrom(button);
+      if (track.src === curSrc && isPlaying()) audio.pause();
+      else startTrack(track);
+      return;
+    }
+    const skip = e.target.closest('[data-ap-skip]');
+    if (skip) {
+      const track = neighbour(Number(skip.dataset.apSkip));
+      if (track) startTrack(track);
+      return;
+    }
+    if (e.target.closest('[data-queue-open]')) {
+      renderQueue();
+      queueDialog.showModal();
+      return;
+    }
+    const add = e.target.closest('[data-queue-add]');
+    const source = add && queueSource(add);
+    if (source) {
+      const track = trackFrom(source);
+      const index = queue.findIndex((item) => item.pid === track.pid);
+      if (index !== -1) {
+        queue.splice(index, 1);
+        queueChanged(`Removed ${track.title} from the queue.`);
+      } else if (queue.length < queueLimit) {
+        queue.push(track);
+        queueChanged(`Added ${track.title} to the queue.`);
+      } else {
+        queueNotice.textContent = 'Your queue is full. Remove a preview to add another.';
+      }
+      return;
+    }
+    if (e.target.closest('[data-play-something]')) {
+      const idle = visiblePreviews().filter((preview) => preview.dataset.src !== curSrc);
+      const preview = idle[Math.floor(Math.random() * idle.length)];
+      if (!preview) return;
+      preview.click();
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      preview.closest('.card, .trend')?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+    }
   });
 
   // Keep the dock above the mobile tab bar.
@@ -350,72 +548,33 @@
   };
   window.addEventListener('resize', fitDock);
 
-  /* ---------- start up ---------- */
-  document.querySelectorAll('[data-ap]').forEach((el) => new Player(el));
-  applyVolume();
-  const inline = players.find((p) => !p.isDock);
-  if (inline) {
-    let peaks = [];
-    try { peaks = JSON.parse(inline.el.dataset.peaks || '[]'); } catch (err) { /* placeholder wave */ }
-    const track = { src: inline.el.dataset.src, pid: Number(inline.el.dataset.pid), title: inline.el.dataset.title, peaks, real: false, duration: 0 };
-    inline.setTrack(track);
-    decodePeaks(track.src).then((r) => {
-      if (!r) return;
-      track.real = true; track.duration = r.duration;
-      inline.drawPeaks(r.peaks);
-      if (inline.dur && !(active === inline && audio.duration)) inline.dur.textContent = fmt(r.duration);
-      if (active === inline && audio.duration) inline.paint(audio.currentTime / audio.duration);
-    });
-  }
-
-  // Discover: "Play something" (the hero button and the earbuds) starts a random preview from the grid.
-  const somethings = document.querySelectorAll('[data-play-something]');
-  const grid = document.getElementById('results');
-  if (somethings.length && grid) {
-    const playable = () => [...grid.querySelectorAll('.play-btn[data-src]')];
-    const syncSomething = () => { const none = playable().length === 0; somethings.forEach((b) => { b.hidden = none; }); };
-    const playSomething = () => {
-      const idle = playable().filter((b) => !b.classList.contains('is-playing'));
-      if (!idle.length) return;                       // nothing new to start; don't pause the current track
-      const btn = idle[Math.floor(Math.random() * idle.length)];
-      btn.click();                                    // the same path as pressing play on the card
-      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const card = btn.closest('.card');
-      if (card) card.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
-    };
-    const dock = players.find((player) => player.isDock);
-    const skips = dock ? [...dock.el.querySelectorAll('[data-ap-skip]')] : [];
-    const queue = () => {
-      const tracks = new Map();
-      for (const button of playable()) {
-        if (!tracks.has(button.dataset.src)) tracks.set(button.dataset.src, button);
+  const mountPlayers = () => {
+    if (!dock) {
+      const el = document.querySelector('[data-ap="dock"]');
+      if (el) dock = new Player(el);
+    }
+    if (inline) players.splice(players.indexOf(inline), 1);
+    const el = document.querySelector('[data-ap="inline"]');
+    inline = el ? new Player(el) : null;
+    if (inline) {
+      const track = trackFrom(el);
+      inline.setTrack(track);
+      loadWaveform(inline, track);
+      if (curSrc === track.src) {
+        inline.showProgress();
+        inline.showStatus(dock.status.textContent);
       }
-      return [...tracks.values()];
-    };
-    const neighbour = (direction) => {
-      const tracks = queue();
-      const index = tracks.findIndex((button) => button.dataset.src === dock.track?.src);
-      if (index === -1) return direction === 1 ? tracks[0] : undefined;
-      return tracks[index + direction];
-    };
-    const syncQueue = () => {
-      syncSomething();
-      skips.forEach((button) => {
-        button.hidden = false;
-        button.disabled = !neighbour(Number(button.dataset.apSkip));
-      });
-    };
+    }
+    applyVolume();
+    fitDock();
+  };
 
-    skips.forEach((button) => {
-      button.addEventListener('click', () => neighbour(Number(button.dataset.apSkip))?.click());
-    });
-    somethings.forEach((b) => b.addEventListener('click', playSomething));
-    document.addEventListener('click', (e) => {
-      if (e.target.closest('.play-btn[data-src]')) syncQueue();
-    });
-    new MutationObserver(syncQueue).observe(grid, { childList: true, subtree: true });
-    syncQueue();
-  }
+  const syncPreviews = () => {
+    const noPreviews = !visiblePreviews().length;
+    document.querySelectorAll('[data-play-something]').forEach((button) => { button.hidden = noPreviews; });
+    syncQueueControls();
+    syncTransport();
+  };
 
   /* ---------- follow creators ---------- */
   document.addEventListener('click', async (e) => {
@@ -560,179 +719,300 @@
     t.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
 
-  const form = document.querySelector('[data-live-filter]');
-  const results = document.getElementById('results');
-  if (!form || !results) return;
+  const mountDiscover = () => {
+    const form = document.querySelector('[data-live-filter]');
+    const results = document.getElementById('results');
+    if (!form || !results) return;
 
-  const filtersEl = document.getElementById('filters');
-  const toggleBtn = form.querySelector('[data-filters-toggle]');
-  const countEl = form.querySelector('[data-filters-count]');
-  const resultsStatus = document.querySelector('[data-discover-status]');
-  const ADVANCED = ['tag', 'key', 'price', 'license', 'exclusive', 'following', 'hide_owned'];
-  const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let timer;
-  let controller;
+    const lifecycle = new AbortController();
+    const on = (target, type, handler) => target.addEventListener(type, handler, { signal: lifecycle.signal });
+    const filtersEl = document.getElementById('filters');
+    const toggleBtn = form.querySelector('[data-filters-toggle]');
+    const countEl = form.querySelector('[data-filters-count]');
+    const resultsStatus = document.querySelector('[data-discover-status]');
+    const ADVANCED = ['tag', 'key', 'price', 'license', 'exclusive', 'following', 'hide_owned'];
+    const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let timer;
+    let controller;
 
-  // The form is the single source of truth: its non-empty fields are the URL's query string.
-  const currentParams = () => {
-    const params = new URLSearchParams(new FormData(form));
-    [...params.keys()].forEach((k) => { if (!params.get(k)) params.delete(k); });
-    if (params.get('sort') === 'auto') params.delete('sort');
-    return params;
-  };
-  const updateCount = () => {
-    if (!countEl) return;
-    const p = currentParams();
-    const n = ADVANCED.filter((k) => p.has(k)).length + (p.has('bpm_min') || p.has('bpm_max') ? 1 : 0);
-    countEl.hidden = n === 0;
-    countEl.textContent = String(n);
-  };
-  // Set every control from a query string (chips, shelf links, Back/Forward all go through here).
-  const applyParams = (p) => {
-    [...form.elements].forEach((el) => {
-      if (!el.name) return;
-      if (el.type === 'radio') el.checked = el.value === (p.get(el.name) || '');
-      else if (el.type === 'checkbox') el.checked = p.get(el.name) === '1';
-      else if (el.tagName === 'SELECT') el.value = p.get(el.name) || (el.name === 'sort' ? 'auto' : '');
-      else el.value = p.get(el.name) || '';
+    // The form is the single source of truth: its non-empty fields are the URL's query string.
+    const currentParams = () => {
+      const params = new URLSearchParams(new FormData(form));
+      [...params.keys()].forEach((k) => { if (!params.get(k)) params.delete(k); });
+      if (params.get('sort') === 'auto') params.delete('sort');
+      return params;
+    };
+    const updateCount = () => {
+      if (!countEl) return;
+      const p = currentParams();
+      const n = ADVANCED.filter((k) => p.has(k)).length + (p.has('bpm_min') || p.has('bpm_max') ? 1 : 0);
+      countEl.hidden = n === 0;
+      countEl.textContent = String(n);
+    };
+    // Set every control from a query string (chips, shelf links, Back/Forward all go through here).
+    const applyParams = (p) => {
+      [...form.elements].forEach((el) => {
+        if (!el.name) return;
+        if (el.type === 'radio') el.checked = el.value === (p.get(el.name) || '');
+        else if (el.type === 'checkbox') el.checked = p.get(el.name) === '1';
+        else if (el.tagName === 'SELECT') el.value = p.get(el.name) || (el.name === 'sort' ? 'auto' : '');
+        else el.value = p.get(el.name) || '';
+      });
+    };
+
+    const run = async (mode = 'push', focusResults = false) => {
+      navigation?.abort();
+      clearTimeout(timer);
+      const params = currentParams();
+      const qs = params.toString();
+      const next = qs ? `${location.pathname}?${qs}` : location.pathname;
+      if (mode === 'push' && next !== location.pathname + location.search) history.pushState(null, '', next);
+      else if (mode === 'replace') history.replaceState(null, '', next);
+      updateCount();
+      params.set('partial', '1');
+
+      if (controller) controller.abort();
+      const request = new AbortController();
+      controller = request;
+      results.classList.add('is-loading');   // shimmer the old cards instead of flashing an empty page
+      results.setAttribute('aria-busy', 'true');
+      try {
+        const res = await fetch(`${form.action}?${params}`, { signal: request.signal });
+        if (!res.ok) throw new Error('bad response');
+        const html = await res.text();
+        if (request.signal.aborted) return;
+        results.innerHTML = html;
+        results.classList.remove('is-loading');
+        results.removeAttribute('aria-busy');
+        applyView();
+        updateTotal();
+        if (resultsStatus) resultsStatus.textContent = results.querySelector('.result-count')?.textContent || 'No listings';
+        syncPreviews();
+        if (focusResults && document.activeElement === document.body) results.focus({ preventScroll: true });
+      } catch (err) {
+        if (!request.signal.aborted) window.location.href = `${location.pathname}?${currentParams()}`;   // plain page load
+      }
+    };
+
+    on(form, 'input', (e) => {
+      clearTimeout(timer);
+      const typing = e.target.matches('[name="q"], [name="bpm_min"], [name="bpm_max"]');   // typing shouldn't flood History
+      timer = setTimeout(() => run(typing ? 'replace' : 'push'), typing ? 260 : 40);
     });
-  };
+    on(form, 'submit', (e) => { e.preventDefault(); run('replace'); });
 
-  const run = async (mode = 'push', focusResults = false) => {
-    clearTimeout(timer);
-    const params = currentParams();
-    const qs = params.toString();
-    const next = qs ? `${location.pathname}?${qs}` : location.pathname;
-    if (mode === 'push' && next !== location.pathname + location.search) history.pushState(null, '', next);
-    else if (mode === 'replace') history.replaceState(null, '', next);
-    updateCount();
-    params.set('partial', '1');
+    // Chips, "See all", genre/vibe links and "Clear all" are normal links that JS upgrades to in-place filtering.
+    on(document, 'click', (e) => {
+      const a = e.target.closest('a[data-filter-link]');
+      if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const params = new URL(a.href, location.href).searchParams;
+      applyParams(params);
+      const represented = currentParams();
+      if ([...params].some(([key, value]) => represented.get(key) !== value)) return;
+      e.preventDefault();
+      run('push', e.detail === 0 && results.contains(a));
+      if (!a.closest('#filters')) form.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' });
+    });
 
-    if (controller) controller.abort();
-    controller = new AbortController();
-    results.classList.add('is-loading');   // shimmer the old cards instead of flashing an empty page
-    results.setAttribute('aria-busy', 'true');
-    try {
-      const res = await fetch(`${form.action}?${params}`, { signal: controller.signal });
-      if (!res.ok) throw new Error('bad response');
-      results.innerHTML = await res.text();
-      results.classList.remove('is-loading');
-      results.removeAttribute('aria-busy');
+    // Filter panel (a bottom sheet on phones).
+    const mobile = () => window.matchMedia('(max-width: 760px)').matches;
+    const setOpen = (open) => {
+      if (!filtersEl) return;
+      filtersEl.hidden = !open;
+      toggleBtn.setAttribute('aria-expanded', String(open));
+      document.body.classList.toggle('filters-open', open && mobile());
+    };
+    if (toggleBtn && filtersEl) {
+      on(toggleBtn, 'click', () => setOpen(filtersEl.hidden));
+      form.querySelectorAll('[data-filters-close]').forEach((b) => on(b, 'click', () => {
+        setOpen(false);
+        if (b.hasAttribute('data-show-btn')) results.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' });
+        else toggleBtn.focus();
+      }));
+      on(document, 'click', (e) => {            // tap outside the sheet to dismiss it
+        if (document.body.classList.contains('filters-open') && !e.target.closest('#filters, [data-filters-toggle], a[data-filter-link]')) setOpen(false);
+      });
+    }
+    on(document, 'keydown', (e) => {
+      if (e.key === 'Escape' && filtersEl && !filtersEl.hidden && document.body.classList.contains('filters-open')) { setOpen(false); toggleBtn.focus(); }
+      const tag = (document.activeElement && document.activeElement.tagName) || '';
+      if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(tag)
+          && !(document.activeElement && document.activeElement.isContentEditable)) {
+        const q = form.querySelector('[name="q"]');
+        if (q) { e.preventDefault(); q.focus(); q.select(); }
+      }
+    });
+
+    // Grid / list layout, remembered between visits. The buttons live inside the swapped results, so this is delegated.
+    let view = 'grid';
+    try { view = localStorage.getItem('discover-view') === 'list' ? 'list' : 'grid'; } catch (e) { /* ignore */ }
+    const applyView = () => {
+      results.dataset.view = view;
+      results.querySelectorAll('[data-view-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.viewSet === view)));
+    };
+    on(results, 'click', (e) => {
+      const b = e.target.closest('[data-view-set]');
+      if (!b) return;
+      view = b.dataset.viewSet;
+      try { localStorage.setItem('discover-view', view); } catch (err) { /* private mode */ }
       applyView();
-      updateTotal();
-      if (resultsStatus) resultsStatus.textContent = results.querySelector('.result-count')?.textContent || 'No listings';
-      syncButtons();
-      if (focusResults && document.activeElement === document.body) results.focus({ preventScroll: true });
-    } catch (err) {
-      if (err.name !== 'AbortError') window.location.href = `${location.pathname}?${currentParams()}`;   // plain page load
-    }
-  };
-
-  form.addEventListener('input', (e) => {
-    clearTimeout(timer);
-    const typing = e.target.matches('[name="q"], [name="bpm_min"], [name="bpm_max"]');   // typing shouldn't flood History
-    timer = setTimeout(() => run(typing ? 'replace' : 'push'), typing ? 260 : 40);
-  });
-  form.addEventListener('submit', (e) => { e.preventDefault(); run('replace'); });
-  window.addEventListener('popstate', () => { applyParams(new URLSearchParams(location.search)); run('none'); });
-
-  // Chips, "See all", genre/vibe links and "Clear all" are normal links that JS upgrades to in-place filtering.
-  document.addEventListener('click', (e) => {
-    const a = e.target.closest('a[data-filter-link]');
-    if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
-    const params = new URL(a.href, location.href).searchParams;
-    applyParams(params);
-    const represented = currentParams();
-    if ([...params].some(([key, value]) => represented.get(key) !== value)) return;
-    e.preventDefault();
-    run('push', e.detail === 0 && results.contains(a));
-    if (!a.closest('#filters')) form.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' });
-  });
-
-  // Filter panel (a bottom sheet on phones).
-  const mobile = () => window.matchMedia('(max-width: 760px)').matches;
-  const setOpen = (open) => {
-    if (!filtersEl) return;
-    filtersEl.hidden = !open;
-    toggleBtn.setAttribute('aria-expanded', String(open));
-    document.body.classList.toggle('filters-open', open && mobile());
-  };
-  if (toggleBtn && filtersEl) {
-    toggleBtn.addEventListener('click', () => setOpen(filtersEl.hidden));
-    form.querySelectorAll('[data-filters-close]').forEach((b) => b.addEventListener('click', () => {
-      setOpen(false);
-      if (b.hasAttribute('data-show-btn')) results.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' });
-      else toggleBtn.focus();
-    }));
-    document.addEventListener('click', (e) => {            // tap outside the sheet to dismiss it
-      if (document.body.classList.contains('filters-open') && !e.target.closest('#filters, [data-filters-toggle], a[data-filter-link]')) setOpen(false);
     });
-  }
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && filtersEl && !filtersEl.hidden && document.body.classList.contains('filters-open')) { setOpen(false); toggleBtn.focus(); }
-    const tag = (document.activeElement && document.activeElement.tagName) || '';
-    if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(tag)
-        && !(document.activeElement && document.activeElement.isContentEditable)) {
-      const q = form.querySelector('[name="q"]');
-      if (q) { e.preventDefault(); q.focus(); q.select(); }
-    }
-  });
-
-  // Grid / list layout, remembered between visits. The buttons live inside the swapped results, so this is delegated.
-  let view = 'grid';
-  try { view = localStorage.getItem('discover-view') === 'list' ? 'list' : 'grid'; } catch (e) { /* ignore */ }
-  const applyView = () => {
-    results.dataset.view = view;
-    results.querySelectorAll('[data-view-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.viewSet === view)));
-  };
-  results.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-view-set]');
-    if (!b) return;
-    view = b.dataset.viewSet;
-    try { localStorage.setItem('discover-view', view); } catch (err) { /* private mode */ }
+    // The panel's "Show N results" button follows the live count.
+    const showBtn = form.querySelector('[data-show-btn]');
+    const updateTotal = () => {
+      const t = results.querySelector('[data-total]');
+      if (t && showBtn) { const n = Number(t.dataset.total); showBtn.textContent = `Show ${n} result${n === 1 ? '' : 's'}`; }
+    };
     applyView();
-  });
-  // The panel's "Show N results" button follows the live count.
-  const showBtn = form.querySelector('[data-show-btn]');
-  const updateTotal = () => {
-    const t = results.querySelector('[data-total]');
-    if (t && showBtn) { const n = Number(t.dataset.total); showBtn.textContent = `Show ${n} result${n === 1 ? '' : 's'}`; }
-  };
-  applyView();
-  updateTotal();
-  updateCount();
+    updateTotal();
+    updateCount();
 
-  // "Load more": the link works on its own (?page=2); with JS the next cards are appended in place.
-  results.addEventListener('click', async (e) => {
-    const link = e.target.closest('a[data-load-more]');
-    if (!link) return;
-    e.preventDefault();
-    if (link.getAttribute('aria-busy') === 'true') return;
-    link.setAttribute('aria-busy', 'true');
-    link.textContent = 'Loading…';
+    // "Load more": the link works on its own (?page=2); with JS the next cards are appended in place.
+    on(results, 'click', async (e) => {
+      const link = e.target.closest('a[data-load-more]');
+      if (!link) return;
+      e.preventDefault();
+      if (link.getAttribute('aria-busy') === 'true') return;
+      link.setAttribute('aria-busy', 'true');
+      link.textContent = 'Loading…';
+      try {
+        const url = new URL(link.href, location.href);
+        url.searchParams.set('partial', '1');
+        const res = await fetch(url, { signal: lifecycle.signal });
+        if (!res.ok) throw new Error('bad response');
+        const html = await res.text();
+        const next = res.headers.get('X-Next-Url');
+        if (lifecycle.signal.aborted || !results.contains(link) || results.getAttribute('aria-busy') === 'true') return;
+        const grid = results.querySelector('.grid[data-main]');
+        const before = grid.querySelectorAll('.card').length;
+        grid.insertAdjacentHTML('beforeend', html);
+        const first = grid.querySelectorAll('.card')[before];
+        if (first) { const a = first.querySelector('.card-title a'); if (a) a.focus(); }
+        if (next) link.href = next;
+        else link.closest('.more').remove();
+        syncPreviews();
+      } catch (err) {
+        if (!lifecycle.signal.aborted && results.contains(link) && results.getAttribute('aria-busy') !== 'true') window.location.href = link.href;
+      } finally {
+        link.textContent = 'Load more';
+        link.removeAttribute('aria-busy');
+      }
+    });
+
+    return {
+      restore() {
+        applyParams(new URLSearchParams(location.search));
+        run('none');
+      },
+      destroy() {
+        clearTimeout(timer);
+        controller?.abort();
+        lifecycle.abort();
+        setOpen(false);
+      },
+    };
+  };
+
+  // Adverts: with "reduce motion" on, videos stay still (poster/first frame); otherwise they only play while on screen.
+  const watchAdVideos = () => {
+    const videos = document.querySelectorAll('video.ad-video');
+    if (!videos.length) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const watcher = !calm && 'IntersectionObserver' in window
+      ? new IntersectionObserver((entries) => entries.forEach((e) => {
+          if (e.isIntersecting) e.target.play().catch(() => {}); else e.target.pause();
+        }), { threshold: 0.25 })
+      : null;
+    videos.forEach((v) => {
+      if (calm) { v.removeAttribute('autoplay'); v.pause(); }
+      else if (watcher) watcher.observe(v);
+    });
+    return () => watcher?.disconnect();
+  };
+
+  /* ---------- keep the listening session alive between Discover and track pages ---------- */
+  const listeningMain = () => document.querySelector('main[data-listening-page]');
+  const listeningPath = (url) => url.origin === location.origin
+    && (url.pathname === '/discover' || /^\/product\/\d+$/.test(url.pathname))
+    && !url.searchParams.has('partial');
+  let discover;
+  let stopWatchingAds;
+  let renderedPath = location.pathname;
+  let navigation;
+
+  const mountPage = () => {
+    mountPlayers();
+    discover = mountDiscover();
+    stopWatchingAds = watchAdVideos();
+    syncPreviews();
+  };
+
+  const navigate = async (url, restore = false) => {
+    navigation?.abort();
+    const request = new AbortController();
+    navigation = request;
+    const shell = document.querySelector('.shell');
+    const targetScroll = restore ? history.state?.listeningScroll || 0 : 0;
     try {
-      const url = new URL(link.href, location.href);
-      url.searchParams.set('partial', '1');
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('bad response');
-      const html = await res.text();
-      const next = res.headers.get('X-Next-Url');
-      if (!results.contains(link) || results.getAttribute('aria-busy') === 'true') return;
-      const grid = results.querySelector('.grid[data-main]');
-      const before = grid.querySelectorAll('.card').length;
-      grid.insertAdjacentHTML('beforeend', html);
-      const first = grid.querySelectorAll('.card')[before];
-      if (first) { const a = first.querySelector('.card-title a'); if (a) a.focus(); }
-      if (next) link.href = next;
-      else link.closest('.more').remove();
-      syncButtons();
+      const response = await fetch(url.href, { signal: request.signal, cache: 'no-store' });
+      if (!response.ok || response.redirected) throw new Error('Page unavailable');
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (request.signal.aborted) return;
+      const nextShell = page.querySelector('.shell');
+      const main = nextShell?.querySelector('main[data-listening-page]');
+      if (!main || page.body.dataset.loggedIn !== body.dataset.loggedIn) throw new Error('Page changed');
+
+      if (!restore) {
+        history.replaceState({ ...history.state, listeningScroll: window.scrollY }, '');
+        history.pushState(null, '', url);
+      }
+      renderedPath = url.pathname;
+      discover?.destroy();
+      stopWatchingAds?.();
+      shell.replaceWith(nextShell);
+      document.title = page.title;
+      const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+      const nextToken = page.querySelector('meta[name="csrf-token"]');
+      if (csrfMeta && nextToken) csrfMeta.content = nextToken.content;
+      document.head.querySelectorAll('meta[property^="og:"], meta[name^="twitter:"]').forEach((meta) => meta.remove());
+      document.head.append(...page.head.querySelectorAll('meta[property^="og:"], meta[name^="twitter:"]'));
+      sharer?.close();
+      queueDialog?.close();
+      mountPage();
+      syncFavs();
+      window.scrollTo({ top: targetScroll, behavior: 'instant' });
+      main.focus({ preventScroll: true });
     } catch (err) {
-      if (results.contains(link) && results.getAttribute('aria-busy') !== 'true') window.location.href = link.href;
+      if (request.signal.aborted) return;
+      if (restore) location.replace(url.href);
+      else location.assign(url.href);
     } finally {
-      link.textContent = 'Load more';
-      link.removeAttribute('aria-busy');
+      if (navigation === request) navigation = null;
     }
+  };
+
+  document.addEventListener('click', (event) => {
+    if (!listeningMain() || event.defaultPrevented || event.button !== 0
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest('a[href]');
+    if (!link || link.target || link.hasAttribute('download') || link.hasAttribute('data-filter-link')) return;
+    const url = new URL(link.href);
+    if (url.hash || !listeningPath(url)) return;
+    event.preventDefault();
+    if (url.href !== location.href) navigate(url);
+    else navigation?.abort();
   });
+
+  window.addEventListener('popstate', () => {
+    if (!listeningMain()) return;
+    navigation?.abort();
+    const url = new URL(location.href);
+    if (url.pathname === renderedPath && discover && !url.searchParams.has('page')) discover.restore();
+    else if (listeningPath(url)) navigate(url, true);
+  });
+
+  mountPage();
+
 })();
 // Sign-up: the Google button carries whichever role is ticked, so a brand-new Google account starts in the right world.
 (() => {
@@ -744,19 +1024,4 @@
   };
   document.querySelectorAll('input[name="role"]').forEach((r) => r.addEventListener('change', sync));
   sync();
-})();
-// Adverts: with "reduce motion" on, videos stay still (poster/first frame); otherwise they only play while on screen.
-(() => {
-  const videos = document.querySelectorAll('video.ad-video');
-  if (!videos.length) return;
-  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const watcher = !calm && 'IntersectionObserver' in window
-    ? new IntersectionObserver((entries) => entries.forEach((e) => {
-        if (e.isIntersecting) e.target.play().catch(() => {}); else e.target.pause();
-      }), { threshold: 0.25 })
-    : null;
-  videos.forEach((v) => {
-    if (calm) { v.removeAttribute('autoplay'); v.pause(); }
-    else if (watcher) watcher.observe(v);
-  });
 })();

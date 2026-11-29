@@ -809,6 +809,41 @@ body.dock-open #results a { scroll-margin-bottom: 82px; }
 }
 @media (max-width: 480px) { .ap-inline .ap-vol .ap-range { display: none; } }
 
+/* Preview queue */
+.queue-toggle, .queue-add { gap: 6px; align-items: center; white-space: nowrap; }
+.queue-toggle[hidden], .queue-add[hidden] { display: none; }
+.queue-toggle-icon > span, .queue-add-cover > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.queue-add .queue-check, .queue-add[aria-pressed="true"] .queue-plus { display: none; }
+.queue-add[aria-pressed="true"] .queue-check { display: inline; }
+.queue-add[aria-pressed="true"] { background: var(--brand); color: var(--cream); }
+.card-media .queue-add-cover { position: absolute; z-index: 2; bottom: 12px; left: 12px; width: 44px; height: 44px; background: var(--cream); color: var(--brand); }
+.card-media .queue-add-cover[aria-pressed="true"] { background: var(--brand); color: var(--cream); }
+#results[data-view="list"] .grid:not(.grid-row) .queue-add-cover { width: 30px; height: 32px; left: 3px; bottom: 6px; }
+.ap-inline .ap-tools { flex-wrap: wrap; max-width: 100%; }
+.ap-inline .queue-add { min-height: 40px; }
+.preview-queue { width: min(520px, calc(100% - 24px)); max-height: min(80vh, 640px); padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); }
+.preview-queue::backdrop { background: rgba(24, 30, 18, 0.58); }
+.queue-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.queue-heading h2 { margin: 0; font-size: 1.1rem; }
+.queue-empty, .queue-feedback { font-size: .88rem; color: var(--ink-soft); }
+.queue-feedback:empty { margin: 0; }
+.queue-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.queue-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 2px; border-top: 1px solid var(--line); }
+.queue-row.is-current { background: var(--bg); border-radius: 6px; }
+.queue-track, .queue-actions { display: flex; align-items: center; gap: 4px; }
+.queue-track, .queue-meta { min-width: 0; }
+.queue-meta { display: grid; }
+.queue-meta strong, .queue-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-meta strong { font-size: .9rem; }
+.queue-meta span { font-size: .78rem; color: var(--ink-soft); }
+.queue-row .ap-icon-btn { width: 44px; height: 44px; font-size: 1.2rem; }
+.queue-row .ap-icon-btn:disabled { opacity: .35; cursor: default; background: transparent; }
+.queue-row .i-pause, .queue-row .is-playing .i-play { display: none; }
+.queue-row .is-playing .i-pause { display: block; }
+@media (max-width: 860px) {
+  .ap-dock .queue-toggle-icon { width: 44px; height: 44px; }
+}
+
 /* Product page layout and full licence terms */
 .page.product { max-width: 980px; margin-inline: 0; }
 .chips + .description { margin-top: 0; }

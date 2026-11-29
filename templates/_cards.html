@@ -1,5 +1,5 @@
 {# One page of product cards. Used by _results.html and by the "Load more" fragment. #}
-{% from "_player.html" import heart %}
+{% from "_player.html" import heart, queue_add %}
 {% for p in products %}
 {% set src = cover_src(p) %}
 {% set bg %}{% if src %}url('{{ src }}'){% else %}{{ p.id|cover_bg }}{% endif %}{% endset %}
@@ -26,6 +26,7 @@
             data-peaks="{{ (p.id|wave_peaks)|tojson|forceescape }}">
       {% include "_play_icons.html" %}
     </button>
+    {{ queue_add(p.title, "ap-icon-btn queue-add-cover") }}
     {% endif %}
   </div>
   <div class="card-body">

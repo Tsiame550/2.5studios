@@ -1,4 +1,4 @@
-{% extends "shell.html" %}{% set no_dock = True %}{% from "_player.html" import inline %}{% from "_license.html" import summary, full %}{% from "_social.html" import follow_btn, share_btn %}
+{% extends "shell.html" %}{% from "_player.html" import inline, queue_toggle %}{% from "_license.html" import summary, full %}{% from "_social.html" import follow_btn, share_btn %}
 {% block title %}{{ p.title }} · 2.5 Studios{% endblock %}
 {% block meta %}
   <meta property="og:site_name" content="2.5 Studios">
@@ -20,6 +20,7 @@
     <div class="product-social">
       {{ follow_btn(p.seller, p.seller|lower in following_names) }}
       {{ share_btn(url_for('product', pid=p.id, _external=True), p.title ~ ' by ' ~ p.seller, 'Listen to ' ~ p.title ~ ' by ' ~ p.seller ~ ' on 2.5 Studios') }}
+      {{ queue_toggle() }}
     </div>
     <ul class="chips">
       <li>{{ CATEGORIES[p.category] }}</li>

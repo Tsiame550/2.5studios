@@ -1,4 +1,4 @@
-{% from "_icons.html" import icon %}{% from "_logo.html" import logo_mark %}{% from "_player.html" import dock %}<!doctype html>
+{% from "_icons.html" import icon %}{% from "_logo.html" import logo_mark %}{% from "_player.html" import dock, queue_dialog %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='4') }}">
 </head>
 <body class="has-shell" data-favs="{{ fav_ids|join(',') }}" data-logged-in="{{ 1 if g.user else 0 }}">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -75,11 +75,12 @@
         {% endif %}
       {% endwith %}
 
-      <main id="main" class="stage-main">{% block content %}{% endblock %}</main>
+      <main id="main" class="stage-main"{% if ep in ('discover', 'product') %} data-listening-page="{{ ep }}" tabindex="-1"{% endif %}>{% block content %}{% endblock %}</main>
     </div>
   </div>
-  {% if not no_dock %}{{ dock() }}{% endif %}
-  <script src="{{ url_for('static', filename='js/main.js', v='3') }}" defer></script>
+  {{ dock() }}
+  {{ queue_dialog() }}
+  <script src="{{ url_for('static', filename='js/main.js', v='4') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

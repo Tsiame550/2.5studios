@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='4') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='5') }}">
 </head>
 <body class="has-shell" data-favs="{{ fav_ids|join(',') }}" data-logged-in="{{ 1 if g.user else 0 }}">
   <a class="skip-link" href="#main">Skip to content</a>
@@ -53,12 +53,12 @@
           <a class="tab{{ ' is-active' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}">{{ icon('bars', 18) }}<span class="tab-label">Dashboard</span></a>
           <a class="tab{{ ' is-active' if ep == 'sell' }}" href="{{ url_for('sell') }}">{{ icon('studio', 18) }}<span class="tab-label">Upload</span></a>
           <a class="tab tab-discover{{ ' is-active' if ep in ('discover', 'product') }}" href="{{ url_for('discover') }}">{{ icon('discover', 18) }}<span class="tab-label">Marketplace</span></a>
-          <a class="tab{{ ' is-active' if ep == 'favorites' }}" href="{{ url_for('favorites') }}">{{ icon('heart', 18) }}<span class="tab-label">Favourites</span></a>
+          <a class="tab{{ ' is-active' if ep == 'favorites' }}" href="{{ url_for('favorites') }}" aria-label="Listening hub">{{ icon('heart', 18) }}<span class="tab-label">Listening hub</span></a>
           <a class="tab tab-icon{{ ' is-active' if ep == 'notifications' }}" href="{{ url_for('notifications') }}" aria-label="Notifications{{ ', ' ~ unread_count ~ ' unread' if unread_count }}">{{ icon('bell', 18) }}<span class="tab-label">Notifications</span>{% if unread_count %}<span class="tab-badge">{{ unread_count if unread_count < 100 else '99+' }}</span>{% endif %}</a>
           {% else %}
           <a class="tab tab-discover{{ ' is-active' if ep in ('discover', 'product') }}" href="{{ url_for('discover') }}"{{ ' aria-current=page' if ep in ('discover', 'product') }}>{{ icon('discover', 18) }}<span class="tab-label">Discover</span></a>
           <a class="tab{{ ' is-active' if ep == 'library' }}" href="{{ url_for('library') }}"{{ ' aria-current=page' if ep == 'library' }}>{{ icon('library', 18) }}<span class="tab-label">Library</span></a>
-          <a class="tab{{ ' is-active' if ep == 'favorites' }}" href="{{ url_for('favorites') }}"{{ ' aria-current=page' if ep == 'favorites' }}>{{ icon('heart', 18) }}<span class="tab-label">Favourites</span></a>
+          <a class="tab{{ ' is-active' if ep == 'favorites' }}" href="{{ url_for('favorites') }}" aria-label="Listening hub"{{ ' aria-current=page' if ep == 'favorites' }}>{{ icon('heart', 18) }}<span class="tab-label">Listening hub</span></a>
           <a class="tab{{ ' is-active' if ep == 'orders' }}" href="{{ url_for('orders') }}"{{ ' aria-current=page' if ep == 'orders' }}>{{ icon('orders', 18) }}<span class="tab-label">Orders</span></a>
           <a class="tab tab-icon{{ ' is-active' if ep == 'cart' }}" data-cart-tab href="{{ url_for('cart') }}"{{ ' aria-current=page' if ep == 'cart' }} aria-label="Cart, {{ cart_count }} item{{ '' if cart_count == 1 else 's' }}">{{ icon('cart', 18) }}<span class="tab-label">Cart</span><span class="tab-badge" data-cart-count {{ 'hidden' if not cart_count }}>{{ cart_count }}</span></a>
           <a class="tab tab-icon{{ ' is-active' if ep == 'notifications' }}" href="{{ url_for('notifications') }}"{{ ' aria-current=page' if ep == 'notifications' }} aria-label="Notifications{{ ', ' ~ unread_count ~ ' unread' if unread_count }}">{{ icon('bell', 18) }}<span class="tab-label">Notifications</span>{% if unread_count %}<span class="tab-badge">{{ unread_count if unread_count < 100 else '99+' }}</span>{% endif %}</a>
@@ -75,12 +75,12 @@
         {% endif %}
       {% endwith %}
 
-      <main id="main" class="stage-main"{% if ep in ('discover', 'product') %} data-listening-page="{{ ep }}" tabindex="-1"{% endif %}>{% block content %}{% endblock %}</main>
+      <main id="main" class="stage-main"{% if ep in ('discover', 'product', 'favorites') %} data-listening-page="{{ ep }}" tabindex="-1"{% endif %}>{% block content %}{% endblock %}</main>
     </div>
   </div>
   {{ dock() }}
   {{ queue_dialog() }}
-  <script src="{{ url_for('static', filename='js/main.js', v='4') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/main.js', v='5') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

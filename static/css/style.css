@@ -1252,3 +1252,6 @@ a.ad-link:hover .ad-cta { background: #DADED8; }
 .ad-card { width: 100%; max-width: 440px; margin-top: 40px; }
 
 @media (prefers-reduced-motion: reduce) { .ad-media img, .ad-media video { transition: none; } }
+/* Listening hub */
+.hub-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.hub-empty { margin: 0; padding: 16px; border: 1px dashed var(--line); border-radius: 12px; color: var(--ink-soft); }

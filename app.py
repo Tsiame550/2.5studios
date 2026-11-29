@@ -193,6 +193,13 @@ CREATE TABLE IF NOT EXISTS favorites (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, product_id)
 );
+CREATE TABLE IF NOT EXISTS preview_history (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+  played_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS idx_preview_history_recent ON preview_history(user_id, played_at DESC);
 CREATE TABLE IF NOT EXISTS purchases (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id),
@@ -1664,14 +1671,49 @@ def favorite(pid):
     return jsonify(ok=True, favorited=row is None)
 
 
+@app.post("/product/<int:pid>/preview-played")
+def preview_played(pid):
+    if g.user is None:
+        abort(401)
+    db = get_db()
+    result = db.execute(
+        "INSERT INTO preview_history (user_id, product_id, played_at) "
+        "SELECT ?, id, strftime('%Y-%m-%d %H:%M:%f', 'now') FROM products "
+        "WHERE id = ? AND active = 1 AND preview IS NOT NULL AND preview != '' "
+        "ON CONFLICT(user_id, product_id) DO UPDATE SET played_at = excluded.played_at",
+        (g.user["id"], pid),
+    )
+    if not result.rowcount:
+        abort(404)
+    db.commit()
+    return "", 204
+
+
 @app.get("/favorites")
 @login_required
 def favorites():
-    products = get_db().execute(
-        "SELECT p.*, u.username AS seller, u.avatar AS seller_avatar FROM favorites f JOIN products p ON p.id = f.product_id "
-        "JOIN users u ON u.id = p.seller_id WHERE f.user_id = ? AND p.active = 1 "
-        "ORDER BY f.created_at DESC, f.product_id DESC", (g.user["id"],)).fetchall()
-    return render_template("favorites.html", products=products, **row_state(products))
+    uid = g.user["id"]
+    db = get_db()
+    section = request.args.get("section")
+    if section != "saved":
+        recent = db.execute(
+            f"{DISCOVER_SELECT} JOIN preview_history h ON h.product_id = p.id "
+            "WHERE h.user_id = ? AND p.active = 1 AND p.preview IS NOT NULL AND p.preview != '' "
+            "ORDER BY h.played_at DESC, p.id DESC LIMIT 12",
+            (uid,),
+        ).fetchall()
+        if section == "recent":
+            return render_template("_listening_recent.html", products=recent, **row_state(recent))
+    saved = db.execute(
+        f"{DISCOVER_SELECT} JOIN favorites f ON f.product_id = p.id "
+        "WHERE f.user_id = ? AND p.active = 1 ORDER BY f.created_at DESC, p.id DESC",
+        (uid,),
+    ).fetchall()
+    if section == "saved":
+        return render_template("_listening_saved.html", products=saved, **row_state(saved))
+    followed = shelf("p.seller_id IN (SELECT creator_id FROM follows WHERE follower_id = ?)", [uid])
+    return render_template("favorites.html", recent=recent, saved=saved, followed=followed,
+                           **row_state(recent + saved + followed))
 
 
 @app.get("/library")

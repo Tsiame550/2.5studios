@@ -1,16 +1,39 @@
 {% extends "shell.html" %}
-{% from "_icons.html" import icon %}
-{% block title %}Favourites · 2.5 Studios{% endblock %}
+{% from "_player.html" import queue_toggle %}
+{% block title %}Listening hub · 2.5 Studios{% endblock %}
 {% block content %}
 <section class="page">
   <header class="intro intro-art">
-    <p class="eyebrow">Your favourites</p>
-    <h1>{{ 'Saved for later.' if products else 'Nothing saved yet.' }}</h1>
-    <p class="intro-sub">{% if products %}Tap the heart on any listing to add or remove it.{% else %}Tap the heart on a listing in Discover to keep it here.{% endif %}</p>
+    <h1>Your listening hub</h1>
+    <div class="hub-actions">
+      <a class="btn btn-sm" href="{{ url_for('discover') }}">Discover tracks</a>
+      {{ queue_toggle() }}
+    </div>
   </header>
   <div id="results" class="intro-gap">
-  {% if products %}{% include "_results.html" %}
-  {% else %}<div class="empty"><p><a class="btn btn-sm" href="{{ url_for('discover') }}">Browse Discover</a></p></div>{% endif %}
+    <section class="shelf" aria-labelledby="hub-recent">
+      <h2 class="shelf-title" id="hub-recent" tabindex="-1">Recently played</h2>
+      <div data-hub-shelf="recent">
+        {% with products = recent %}{% include "_listening_recent.html" %}{% endwith %}
+      </div>
+    </section>
+    <section class="shelf" aria-labelledby="hub-followed">
+      <div class="shelf-head">
+        <h2 class="shelf-title" id="hub-followed">New from creators you follow</h2>
+        {% if followed %}<a class="shelf-more" href="{{ url_for('discover', following=1) }}">See all</a>{% endif %}
+      </div>
+      {% if followed %}
+      <div class="grid grid-row">{% with products = followed %}{% include "_cards.html" %}{% endwith %}</div>
+      {% else %}
+      <p class="hub-empty">{{ 'New listings from these creators will appear here.' if following_names else 'Follow creators in Discover to see their latest releases here.' }}</p>
+      {% endif %}
+    </section>
+    <section class="shelf" aria-labelledby="hub-saved">
+      <h2 class="shelf-title" id="hub-saved" tabindex="-1">Saved tracks</h2>
+      <div data-hub-shelf="saved">
+        {% with products = saved %}{% include "_listening_saved.html" %}{% endwith %}
+      </div>
+    </section>
   </div>
 </section>
 {% endblock %}

@@ -11,6 +11,7 @@
   let dock;
   let inline;
   let curSrc = '';
+  let recordedPreview = null;
   let retryCount = 0;
   let pendingSeek = null;           // 0..1, applied once metadata is in
 
@@ -98,6 +99,7 @@
       audio.removeAttribute('src');
       audio.load();
       curSrc = '';
+      recordedPreview = null;
       pendingSeek = null;
       inline?.resetProgress();
       this.el.hidden = true;
@@ -266,6 +268,7 @@
       playbackStatus('');
       inline?.resetProgress();
       curSrc = track.src;
+      recordedPreview = null;
       dock.setTrack(track);
       audio.src = track.src;
       loadWaveform(dock, track);
@@ -293,8 +296,25 @@
   audio.addEventListener('error', () => { if (curSrc && audio.error) showPlaybackError(); });
   audio.addEventListener('play', syncAfterAudioChange);
   audio.addEventListener('pause', syncAfterAudioChange);
+  audio.addEventListener('playing', () => {
+    if (!isPlaying() || !dock?.track?.pid || recordedPreview || body.dataset.loggedIn !== '1') return;
+    const attempt = {};
+    recordedPreview = attempt;
+    const pid = dock.track.pid;
+    fetch(`/product/${pid}/preview-played`, {
+      method: 'POST',
+      body: new URLSearchParams({ csrf_token: csrf() }),
+      keepalive: true,
+    }).then((response) => {
+      if (!response.ok) throw new Error('Preview history unavailable');
+      refreshHubShelf('recent');
+    }).catch(() => {
+      if (recordedPreview === attempt) recordedPreview = null;
+    });
+  });
   audio.addEventListener('ended', () => {
     if (!curSrc) return;
+    recordedPreview = null;
     const next = queue.length ? neighbour(1) : null;
     if (next) { startTrack(next); return; }
     audio.currentTime = 0;
@@ -316,7 +336,40 @@
     syncQueuePlayback();
   }
 
+  /* ---------- listening hub shelves ---------- */
+  const hubRequests = new WeakMap();
+  const refreshHubShelf = async (section) => {
+    const shelf = document.querySelector(`[data-hub-shelf="${section}"]`);
+    if (!shelf) return;
+    hubRequests.get(shelf)?.abort();
+    const request = new AbortController();
+    hubRequests.set(shelf, request);
+    try {
+      const response = await fetch(`/favorites?section=${section}`, { signal: request.signal, cache: 'no-store' });
+      if (!response.ok || response.redirected) return;
+      const html = await response.text();
+      if (request.signal.aborted || !shelf.isConnected) return;
+      const active = document.activeElement;
+      const focusedCard = shelf.contains(active) && active.closest('.card');
+      const pid = focusedCard && focusedCard.querySelector('[data-pid]')?.dataset.pid;
+      const selector = ['.play-btn', '[data-fav]', '[data-queue-add]', '.card-title a']
+        .find((candidate) => active?.matches(candidate));
+      const scroll = shelf.querySelector('.grid-row')?.scrollLeft || 0;
+      shelf.innerHTML = html;
+      const grid = shelf.querySelector('.grid-row');
+      if (grid) grid.scrollLeft = scroll;
+      syncFavs();
+      syncPreviews();
+      if (focusedCard && pid) {
+        const card = shelf.querySelector(`[data-pid="${CSS.escape(pid)}"]`)?.closest('.card');
+        const focus = (selector && card?.querySelector(selector)) || shelf.previousElementSibling;
+        focus?.focus({ preventScroll: true });
+      }
+    } catch (error) { /* A later play or save can refresh the shelf again. */ }
+  };
+
   /* ---------- favourites ---------- */
+  const pendingFavs = new Set();
   const syncFavs = () => {
     players.forEach((p) => p.showFav());
     document.querySelectorAll('.fav-btn[data-pid]').forEach((b) => {
@@ -329,7 +382,8 @@
   const toggleFav = async (btn) => {
     const holder = btn.closest('[data-ap]');
     const pid = Number(btn.dataset.pid || (holder && holder._ap && holder._ap.pid()));
-    if (!pid) return;
+    if (!pid || pendingFavs.has(pid)) return;
+    pendingFavs.add(pid);
     const was = favs.has(pid);
     if (was) favs.delete(pid); else favs.add(pid);
     syncFavs();
@@ -343,13 +397,11 @@
       if (!res.ok) throw new Error('bad response');
       const data = await res.json();
       if (data.favorited) favs.add(pid); else favs.delete(pid);
-      if (!data.favorited && location.pathname === '/favorites') {
-        const card = btn.closest('.card');
-        if (card) { card.remove(); if (!document.querySelector('#results .card')) location.reload(); }
-      }
+      refreshHubShelf('saved');
     } catch (e) {
       if (was) favs.add(pid); else favs.delete(pid);   // roll back
     } finally {
+      pendingFavs.delete(pid);
       btn.disabled = false;
       syncFavs();
     }
@@ -384,7 +436,7 @@
   const queueSource = (button) => button.closest('[data-ap="inline"]') || button.closest('.card')?.querySelector('.play-btn[data-src]');
   const visiblePreviews = () => {
     const tracks = new Map();
-    document.querySelectorAll('[data-listening-page="discover"] #results .play-btn[data-src]').forEach((button) => {
+    document.querySelectorAll('main[data-listening-page] #results .play-btn[data-src]').forEach((button) => {
       if (!tracks.has(button.dataset.src)) tracks.set(button.dataset.src, button);
     });
     return [...tracks.values()];
@@ -933,8 +985,8 @@
   /* ---------- keep the listening session alive between Discover and track pages ---------- */
   const listeningMain = () => document.querySelector('main[data-listening-page]');
   const listeningPath = (url) => url.origin === location.origin
-    && (url.pathname === '/discover' || /^\/product\/\d+$/.test(url.pathname))
-    && !url.searchParams.has('partial');
+    && (['/discover', '/favorites'].includes(url.pathname) || /^\/product\/\d+$/.test(url.pathname))
+    && !url.searchParams.has('partial') && !url.searchParams.has('section');
   let discover;
   let stopWatchingAds;
   let renderedPath = location.pathname;

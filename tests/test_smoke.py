@@ -100,6 +100,52 @@ class Smoke(unittest.TestCase):
         self.assertNotIn("Night Tape", self.buyer.get("/discover").get_data(as_text=True))
         self.assertEqual(self.buyer.get(f"/product/{pid}/download").status_code, 200)
 
+    def test_listening_hub_is_personal_and_tracks_replays(self):
+        listener = self.buyer
+        guest = studios.app.test_client()
+        self.assertEqual(register(self.seller, "hubcreator").status_code, 302)
+        self.assertEqual(register(listener, "hublistener", "listener").status_code, 302)
+        self.assertEqual(guest.get("/favorites").status_code, 302)
+        self.assertEqual(listener.get("/favorites").status_code, 200)
+        with listener.session_transaction() as session:
+            csrf = session["csrf"]
+        self.assertEqual(listener.post("/u/hubcreator/follow", data={"csrf_token": csrf}).status_code, 200)
+
+        product_ids = []
+        for title in ("Hub First", "Hub Second", "Hub Unplayable"):
+            form = {
+                "csrf_token": token(self.seller, "/studio/new"), "title": title,
+                "category": "beat", "price": "0", "description": "Listening hub fixture",
+                "file": (io.BytesIO(b"PKzip"), "hub.zip"),
+            }
+            if title != "Hub Unplayable":
+                form["preview"] = (io.BytesIO(b"ID3fake"), "hub.mp3")
+            created = self.seller.post("/studio/new", data=form)
+            self.assertEqual(created.status_code, 302)
+            product_ids.append(int(created.headers["Location"].rsplit("/", 1)[-1]))
+        first, second, unplayable = product_ids
+        hub = listener.get("/favorites").get_data(as_text=True)
+        self.assertIn("New from creators you follow", hub)
+        self.assertIn("Hub Second", hub)
+        self.assertIn("Play a preview to find it here", hub)
+
+        self.assertEqual(listener.post(f"/product/{first}/favorite", data={"csrf_token": csrf}).status_code, 200)
+        self.assertIn("Hub First", listener.get("/favorites?section=saved").get_data(as_text=True))
+        self.assertEqual(listener.post(f"/product/{first}/preview-played").status_code, 400)
+        self.assertEqual(listener.post(f"/product/{unplayable}/preview-played", data={"csrf_token": csrf}).status_code, 404)
+        for pid in (first, second):
+            self.assertEqual(listener.post(f"/product/{pid}/preview-played", data={"csrf_token": csrf}).status_code, 204)
+        with studios.app.app_context():
+            db = studios.get_db()
+            db.execute("UPDATE preview_history SET played_at = '2000-01-01' WHERE product_id = ?", (first,))
+            db.commit()
+        self.assertEqual(listener.post(f"/product/{first}/preview-played", data={"csrf_token": csrf}).status_code, 204)
+        recent = listener.get("/favorites?section=recent").get_data(as_text=True)
+        self.assertLess(recent.index("Hub First"), recent.index("Hub Second"))
+        self.assertEqual(recent.count(">Hub First</a>"), 1)
+        self.assertNotIn("Hub Unplayable", recent)
+        self.assertNotIn("Hub First", self.seller.get("/favorites?section=recent").get_data(as_text=True))
+
     def test_login_and_open_redirect(self):
         c = studios.app.test_client()
         register(c, "carol")

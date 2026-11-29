@@ -1,0 +1,44 @@
+{% extends "admin/base.html" %}
+{% block title %}Listening metrics{% endblock %}
+{% block heading %}Listening metrics{% endblock %}
+{% block sub %}Last 30 days · UTC{% endblock %}
+{% block content %}
+<section class="strip" aria-label="Listening rates for the last 30 days">
+  {% for label, value, detail in metrics %}
+  <div class="metric">
+    <div class="m-label">{{ label }}</div>
+    <div class="m-value num">{{ value }}</div>
+    <div class="muted">{{ detail }}</div>
+  </div>
+  {% endfor %}
+</section>
+<section class="panel">
+  <div class="panel-head"><h2>Daily listening activity</h2></div>
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr>
+        <th scope="col">UTC day</th><th scope="col">Searches</th><th scope="col">Zero results</th>
+        <th scope="col">Searches with a preview</th><th scope="col">Preview attempts</th>
+        <th scope="col">Preview starts</th><th scope="col">Preview failures</th><th scope="col">Saves after listening</th>
+      </tr></thead>
+      <tbody>
+        {% for day, counts in daily.items() %}
+        <tr>
+          <th scope="row">{{ day }}</th>
+          <td class="num">{{ counts.get("search", 0) + counts.get("search_empty", 0) }}</td>
+          {% for event in ("search_empty", "search_converted", "preview_attempt", "preview_started", "preview_failed", "saved_after_preview") %}
+          <td class="num">{{ counts.get(event, 0) }}</td>
+          {% endfor %}
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty">Listening activity will appear here as visitors use Discover and play previews.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="panel-body muted">
+    Search and save attribution stays in the current tab on the same UTC day. A retry is a new preview attempt.
+    These counts measure browser actions and include repeat visits. Search terms and account identities are excluded.
+  </div>
+</section>
+{% endblock %}

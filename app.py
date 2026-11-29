@@ -193,6 +193,12 @@ CREATE TABLE IF NOT EXISTS favorites (
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, product_id)
 );
+CREATE TABLE IF NOT EXISTS listening_metrics (
+  day TEXT NOT NULL,
+  event TEXT NOT NULL,
+  total INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, event)
+);
 CREATE TABLE IF NOT EXISTS preview_history (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
@@ -1669,6 +1675,25 @@ def favorite(pid):
         db.execute("INSERT INTO favorites (user_id, product_id) VALUES (?, ?)", (g.user["id"], pid))
     db.commit()
     return jsonify(ok=True, favorited=row is None)
+
+
+LISTENING_EVENTS = {"search", "search_empty", "search_converted", "preview_attempt",
+                    "preview_started", "preview_failed", "saved_after_preview"}
+
+
+@app.post("/listening-metrics")
+def track_listening_metric():
+    event = request.form.get("event")
+    if event not in LISTENING_EVENTS:
+        abort(400)
+    db = get_db()
+    db.execute(
+        "INSERT INTO listening_metrics (day, event, total) VALUES (date('now'), ?, 1) "
+        "ON CONFLICT(day, event) DO UPDATE SET total = total + 1",
+        (event,),
+    )
+    db.commit()
+    return "", 204
 
 
 @app.post("/product/<int:pid>/preview-played")

@@ -54,12 +54,12 @@ class Admin(unittest.TestCase):
     # -- access -------------------------------------------------------------
     def test_anonymous_and_non_staff_cannot_reach_any_admin_route(self):
         anon = studios.app.test_client()
-        for url in ("/admin/", "/admin/audit", "/admin/settings", "/admin/unlock", "/admin/confirm"):
+        for url in ("/admin/", "/admin/audit", "/admin/settings", "/admin/listening", "/admin/unlock", "/admin/confirm"):
             r = anon.get(url)
             self.assertEqual(r.status_code, 302, url)
             self.assertIn("/login", r.headers["Location"])
         user = make_user("plain_user")
-        for url in ("/admin/", "/admin/audit", "/admin/settings", "/admin/unlock", "/admin/confirm"):
+        for url in ("/admin/", "/admin/audit", "/admin/settings", "/admin/listening", "/admin/unlock", "/admin/confirm"):
             self.assertEqual(user.get(url).status_code, 404, url)
         t = token(user, "/settings")
         self.assertEqual(user.post("/admin/lock", data={"csrf_token": t}).status_code, 404)
@@ -83,6 +83,7 @@ class Admin(unittest.TestCase):
         self.assertEqual(mod.get("/admin/").status_code, 200)
         self.assertEqual(mod.get("/admin/audit").status_code, 403)      # owner only
         self.assertEqual(mod.get("/admin/settings").status_code, 403)
+        self.assertEqual(mod.get("/admin/listening").status_code, 403)
         html = mod.get("/admin/").get_data(as_text=True)
         self.assertNotIn(">Audit log<", html)
         owner = make_user("owner2", "owner")
@@ -91,6 +92,31 @@ class Admin(unittest.TestCase):
         self.assertTrue(sec.has_perm("ads", "ads.publish"))
         self.assertFalse(sec.has_perm("moderator", "ads.publish"))
         self.assertFalse(sec.has_perm("nonsense", "admin.view"))
+
+    def test_listening_report_aggregates_only_supported_events(self):
+        client = studios.app.test_client()
+        csrf = token(client, "/login")
+        self.assertEqual(client.post("/listening-metrics", data={"event": "search"}).status_code, 400)
+        events = ("search", "search_empty", "search_converted", "preview_attempt", "preview_attempt",
+                  "preview_started", "preview_failed", "saved_after_preview")
+        for event in (*events, "unknown"):
+            response = client.post("/listening-metrics", data={
+                "csrf_token": csrf, "event": event, "query": "private search",
+            })
+            self.assertEqual(response.status_code, 400 if event == "unknown" else 204)
+        with db() as d:
+            d.execute("INSERT INTO listening_metrics (day, event, total) VALUES ('2000-01-01', 'search', 500)")
+        owner = make_user("listeningowner", "owner")
+        self.assertIn("/admin/unlock", owner.get("/admin/listening").headers["Location"])
+        unlock(owner)
+        response = owner.get("/admin/listening")
+        self.assertEqual(response.status_code, 200)
+        html = response.get_data(as_text=True)
+        self.assertIn("1 of 2 searches", html)
+        self.assertIn("1 of 2 attempts", html)
+        self.assertIn("1 saves after 1 starts", html)
+        self.assertNotIn("private search", html)
+        self.assertNotIn("2000-01-01", html)
 
     def test_staff_without_a_listener_creator_role_is_not_forced_to_pick_one(self):
         c = make_user("owner3", "owner")

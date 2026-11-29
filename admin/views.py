@@ -196,6 +196,36 @@ def index():
                            category_names=CATEGORY_NAMES)
 
 
+@bp.get("/listening")
+@sec.staff_required("metrics.view")
+def listening_metrics():
+    rows = get_db().execute(
+        "SELECT day, event, total FROM listening_metrics WHERE day >= date('now', '-29 days') "
+        "ORDER BY day DESC"
+    ).fetchall()
+    daily, totals = {}, {}
+    for row in rows:
+        event, total = row["event"], row["total"]
+        daily.setdefault(row["day"], {})[event] = total
+        totals[event] = totals.get(event, 0) + total
+
+    def rate(part, whole):
+        return f"{part / whole:.1%}" if whole else "—"
+
+    searches = totals.get("search", 0) + totals.get("search_empty", 0)
+    conversions = totals.get("search_converted", 0)
+    attempts = totals.get("preview_attempt", 0)
+    starts = totals.get("preview_started", 0)
+    failures = totals.get("preview_failed", 0)
+    saves = totals.get("saved_after_preview", 0)
+    metrics = [
+        ("Search to preview", rate(conversions, searches), f"{conversions:,} of {searches:,} searches"),
+        ("Preview failure rate", rate(failures, attempts), f"{failures:,} of {attempts:,} attempts"),
+        ("Save after listening", rate(saves, starts), f"{saves:,} saves after {starts:,} starts"),
+    ]
+    return render_template("admin/listening.html", metrics=metrics, daily=daily)
+
+
 # --------------------------------------------------------------------------- #
 # Audit log
 # --------------------------------------------------------------------------- #

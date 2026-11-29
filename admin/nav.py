@@ -4,7 +4,8 @@ from .security import has_perm
 
 # (section, [(label, endpoint or None, permission, phase when it ships, icon name)])
 NAV = [
-    ("Overview", [("Dashboard", "admin.index", "admin.view", 0, "dashboard")]),
+    ("Overview", [("Dashboard", "admin.index", "admin.view", 0, "dashboard"),
+                  ("Listening metrics", "admin.listening_metrics", "metrics.view", 0, "dashboard")]),
     ("Appearance", [("Backgrounds", None, "appearance.view", 1, None),
                     ("Announcements", None, "content.view", 4, None)]),
     ("Advertising", [("Ads", "admin.ads", "ads.view", 2, "ads"),

@@ -12,6 +12,9 @@
   let inline;
   let curSrc = '';
   let recordedPreview = null;
+  let previewAttempt = null;
+  let activeSearch = null;
+  const heardPreviews = new Map();
   let retryCount = 0;
   let pendingSeek = null;           // 0..1, applied once metadata is in
 
@@ -22,6 +25,42 @@
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } },
+  };
+
+  /* ---------- aggregate listening metrics ---------- */
+  const utcDay = () => new Date().toISOString().slice(0, 10);
+  const sendMetric = (event) => {
+    fetch('/listening-metrics', {
+      method: 'POST',
+      body: new URLSearchParams({ csrf_token: csrf(), event }),
+      keepalive: true,
+    }).catch(() => { /* Metrics never interrupt playback. */ });
+  };
+  const observeSearch = (results, query) => {
+    const total = results?.querySelector('[data-total]');
+    if (!total || !query?.trim()) { activeSearch = null; return; }
+    const normalized = query.trim().split(/\s+/).join(' ').slice(0, 80).trimEnd();
+    const day = utcDay();
+    if (activeSearch?.query !== normalized || activeSearch.day !== day) {
+      activeSearch = { query: normalized, day, converted: false };
+      sendMetric(Number(total.dataset.total) > 0 ? 'search' : 'search_empty');
+    }
+    activeSearch.previews = new Set([...results.querySelectorAll('.play-btn[data-src]')].map((button) => Number(button.dataset.pid)));
+  };
+
+  const measurePreviewStart = () => {
+    if (!previewAttempt || previewAttempt.started) return;
+    previewAttempt.started = true;
+    sendMetric('preview_started');
+    const day = utcDay();
+    const search = previewAttempt.search;
+    if (search && search.day === day && !search.converted) {
+      search.converted = true;
+      sendMetric('search_converted');
+    }
+    const pid = dock.track.pid;
+    if (heardPreviews.size >= 100 && !heardPreviews.has(pid)) heardPreviews.delete(heardPreviews.keys().next().value);
+    heardPreviews.set(pid, day);
   };
 
   /* ---------- volume ---------- */
@@ -100,6 +139,7 @@
       audio.load();
       curSrc = '';
       recordedPreview = null;
+      previewAttempt = null;
       pendingSeek = null;
       inline?.resetProgress();
       this.el.hidden = true;
@@ -234,6 +274,10 @@
   };
 
   const showPlaybackError = () => {
+    if (previewAttempt && !previewAttempt.failed) {
+      previewAttempt.failed = true;
+      sendMetric('preview_failed');
+    }
     playbackStatus('Preview unavailable. Try playing again.');
     syncButtons();
     syncQueuePlayback();
@@ -241,6 +285,12 @@
 
   const play = () => {
     const src = curSrc;
+    if (!previewAttempt || previewAttempt.failed || audio.error) {
+      const search = activeSearch?.previews.has(dock.track.pid) ? activeSearch : null;
+      previewAttempt = { search, started: false, failed: false };
+      sendMetric('preview_attempt');
+    }
+    const attempt = previewAttempt;
     playbackStatus('');
     if (audio.error) {
       // Use a fresh resource URL so the browser doesn't cache a failed load.
@@ -249,7 +299,7 @@
       audio.src = retryUrl.href;
     }
     audio.play().catch((error) => {
-      if (error.name !== 'AbortError' && curSrc === src) showPlaybackError();
+      if (error.name !== 'AbortError' && previewAttempt === attempt) showPlaybackError();
     });
   };
 
@@ -269,6 +319,7 @@
       inline?.resetProgress();
       curSrc = track.src;
       recordedPreview = null;
+      previewAttempt = null;
       dock.setTrack(track);
       audio.src = track.src;
       loadWaveform(dock, track);
@@ -297,7 +348,9 @@
   audio.addEventListener('play', syncAfterAudioChange);
   audio.addEventListener('pause', syncAfterAudioChange);
   audio.addEventListener('playing', () => {
-    if (!isPlaying() || !dock?.track?.pid || recordedPreview || body.dataset.loggedIn !== '1') return;
+    if (!isPlaying() || audio.readyState < 2 || !dock?.track?.pid) return;
+    measurePreviewStart();
+    if (recordedPreview || body.dataset.loggedIn !== '1') return;
     const attempt = {};
     recordedPreview = attempt;
     const pid = dock.track.pid;
@@ -315,6 +368,7 @@
   audio.addEventListener('ended', () => {
     if (!curSrc) return;
     recordedPreview = null;
+    previewAttempt = null;
     const next = queue.length ? neighbour(1) : null;
     if (next) { startTrack(next); return; }
     audio.currentTime = 0;
@@ -385,6 +439,7 @@
     if (!pid || pendingFavs.has(pid)) return;
     pendingFavs.add(pid);
     const was = favs.has(pid);
+    const heardOn = heardPreviews.get(pid);
     if (was) favs.delete(pid); else favs.add(pid);
     syncFavs();
     btn.disabled = true;
@@ -396,7 +451,13 @@
       if (res.status === 401) { const d = await res.json(); location.href = d.login; return; }
       if (!res.ok) throw new Error('bad response');
       const data = await res.json();
-      if (data.favorited) favs.add(pid); else favs.delete(pid);
+      if (data.favorited) {
+        favs.add(pid);
+        if (!was && heardOn === utcDay()) {
+          heardPreviews.delete(pid);
+          sendMetric('saved_after_preview');
+        }
+      } else favs.delete(pid);
       refreshHubShelf('saved');
     } catch (e) {
       if (was) favs.add(pid); else favs.delete(pid);   // roll back
@@ -778,6 +839,7 @@
 
     const lifecycle = new AbortController();
     const on = (target, type, handler) => target.addEventListener(type, handler, { signal: lifecycle.signal });
+    observeSearch(results, form.elements.q.value);
     const filtersEl = document.getElementById('filters');
     const toggleBtn = form.querySelector('[data-filters-toggle]');
     const countEl = form.querySelector('[data-filters-count]');
@@ -834,6 +896,7 @@
         const html = await res.text();
         if (request.signal.aborted) return;
         results.innerHTML = html;
+        observeSearch(results, params.get('q'));
         results.classList.remove('is-loading');
         results.removeAttribute('aria-busy');
         applyView();
@@ -938,6 +1001,7 @@
         const grid = results.querySelector('.grid[data-main]');
         const before = grid.querySelectorAll('.card').length;
         grid.insertAdjacentHTML('beforeend', html);
+        observeSearch(results, new URL(location.href).searchParams.get('q'));
         const first = grid.querySelectorAll('.card')[before];
         if (first) { const a = first.querySelector('.card-title a'); if (a) a.focus(); }
         if (next) link.href = next;
@@ -995,6 +1059,7 @@
   const mountPage = () => {
     mountPlayers();
     discover = mountDiscover();
+    if (!discover && listeningMain()?.dataset.listeningPage !== 'product') activeSearch = null;
     stopWatchingAds = watchAdVideos();
     syncPreviews();
   };

@@ -29,15 +29,15 @@
   {% set adv = f.tag or f.key or f.bpm_min is not none or f.bpm_max is not none or f.price or f.license or f.exclusive or f.following or f.hide_owned %}
   <form class="discover-form" method="get" action="{{ url_for('discover') }}" data-live-filter>
     <div class="toolbar">
+      <label class="search-box">{{ icon('search', 17) }}
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Tracks, creators, tags" aria-label="Search tracks, creators and tags" maxlength="80" enterkeyhint="search" aria-keyshortcuts="/">
+      </label>
       <div class="pills" role="radiogroup" aria-label="Category">
         <label class="pill"><input type="radio" name="category" value="" {{ 'checked' if not f.category }}><span>All</span></label>
         {% for key, label in CATEGORIES.items() %}
         <label class="pill"><input type="radio" name="category" value="{{ key }}" {{ 'checked' if f.category == key }}><span>{{ label }}</span></label>
         {% endfor %}
       </div>
-      <label class="search-box">{{ icon('search', 17) }}
-        <input type="search" name="q" value="{{ f.q }}" placeholder="Search" aria-label="Search titles, tags or sellers" aria-keyshortcuts="/">
-      </label>
       <label class="select-box">
         <select name="sort" aria-label="Sort by">
           {% for key, label in SORT_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>{{ label }}</option>{% endfor %}
@@ -119,6 +119,7 @@
     </section>
   </form>
 
-  <div id="results" aria-live="polite" data-view="grid">{% include "_discover_results.html" %}</div>
+  <span class="visually-hidden" data-discover-status role="status"></span>
+  <div id="results" role="region" aria-label="Discover results" tabindex="-1" data-view="grid">{% include "_discover_results.html" %}</div>
 </section>
 {% endblock %}

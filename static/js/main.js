@@ -10,6 +10,7 @@
   const players = [];
   let active = null;                // the Player whose track is loaded in <audio>
   let curSrc = '';
+  let retryCount = 0;
   let pendingSeek = null;           // 0..1, applied once metadata is in
 
   const fmt = (t) => {
@@ -79,6 +80,7 @@
       this.cover = q('[data-ap-cover]');
       this.titleEl = q('[data-ap-title]');
       this.byEl = q('[data-ap-by]');
+      this.status = q('[data-ap-status]');
       this.bars = [];
       players.push(this);
 
@@ -104,6 +106,7 @@
     open() { this.el.hidden = false; body.classList.add('dock-open'); fitDock(); }
     setTrack(track) {
       this.track = track;
+      this.showStatus('');
       this.drawPeaks(track.peaks);
       this.paint(0);
       if (this.cur) this.cur.textContent = '0:00';
@@ -133,6 +136,9 @@
       const upto = Math.round(f * this.bars.length);
       this.bars.forEach((b, i) => b.classList.toggle('played', i < upto));
       this.wave.setAttribute('aria-valuenow', String(Math.round(f * 100)));
+    }
+    showStatus(message) {
+      this.status.textContent = message;
     }
     setPlaying(on) {
       this.playBtn.classList.toggle('is-playing', on);
@@ -191,18 +197,40 @@
   /* ---------- transport ---------- */
   const syncButtons = () => {
     document.querySelectorAll('.play-btn[data-src]').forEach((b) => {
-      const on = !!curSrc && b.dataset.src === curSrc && !audio.paused;
+      const on = !!curSrc && b.dataset.src === curSrc && !audio.paused && !audio.error;
       b.classList.toggle('is-playing', on);
       b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', `${on ? 'Pause' : 'Play'} preview of ${b.dataset.title}`);
       const card = b.closest('.card, .trend');
       if (card) card.classList.toggle('is-playing', on);   // ring + equalizer on the cover
     });
   };
 
-  const startTrack = (player) => {
+  const showPlaybackError = (player) => {
+    player.showStatus('Preview unavailable. Try playing again.');
+    player.setPlaying(false);
+    syncButtons();
+  };
+
+  const play = (player) => {
+    const track = player.track;
+    player.showStatus('');
+    if (audio.error) {
+      // Chromium can reuse a failed media load for the same URL.
+      const retryUrl = new URL(track.src, location.href);
+      retryUrl.searchParams.set('retry', String(++retryCount));
+      audio.src = retryUrl.href;
+    }
+    audio.play().catch((error) => {
+      if (error.name !== 'AbortError' && active === player && player.track === track) showPlaybackError(player);
+    });
+  };
+
+  const startTrack = (player, seekTo = null) => {
     const track = player.track;
     if (active && active !== player) { active.setPlaying(false); active.paint(0); }
     active = player;
+    pendingSeek = seekTo;
     if (curSrc !== track.src) {
       curSrc = track.src;
       audio.src = track.src;
@@ -210,7 +238,7 @@
       applyVolume();
     }
     player.open();
-    audio.play().catch(() => { player.setPlaying(false); syncButtons(); });
+    play(player);
     if (!peakCache.has(track.src) && !track.real) {
       decodePeaks(track.src).then((r) => {
         if (!r) return;
@@ -225,17 +253,18 @@
     if (track && player.track !== track) player.setTrack(track);
     if (!player.track) return;
     if (active === player && curSrc === player.track.src) {
-      if (audio.paused) audio.play().catch(() => {}); else audio.pause();
+      if (audio.paused || audio.error) play(player); else audio.pause();
       return;
     }
     startTrack(player);
   };
 
   const seek = (player, f) => {
-    if (active !== player || curSrc !== player.track.src) { pendingSeek = f; startTrack(player); return; }
+    if (active !== player || curSrc !== player.track.src) { startTrack(player, f); return; }
     if (audio.duration) audio.currentTime = f * audio.duration; else pendingSeek = f;
   };
 
+  audio.addEventListener('error', () => { if (active) showPlaybackError(active); });
   audio.addEventListener('play', () => { if (active) active.setPlaying(true); syncButtons(); });
   audio.addEventListener('pause', () => { if (active) active.setPlaying(false); syncButtons(); });
   audio.addEventListener('ended', () => {
@@ -354,9 +383,38 @@
       const card = btn.closest('.card');
       if (card) card.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
     };
+    const dock = players.find((player) => player.isDock);
+    const skips = dock ? [...dock.el.querySelectorAll('[data-ap-skip]')] : [];
+    const queue = () => {
+      const tracks = new Map();
+      for (const button of playable()) {
+        if (!tracks.has(button.dataset.src)) tracks.set(button.dataset.src, button);
+      }
+      return [...tracks.values()];
+    };
+    const neighbour = (direction) => {
+      const tracks = queue();
+      const index = tracks.findIndex((button) => button.dataset.src === dock.track?.src);
+      if (index === -1) return direction === 1 ? tracks[0] : undefined;
+      return tracks[index + direction];
+    };
+    const syncQueue = () => {
+      syncSomething();
+      skips.forEach((button) => {
+        button.hidden = false;
+        button.disabled = !neighbour(Number(button.dataset.apSkip));
+      });
+    };
+
+    skips.forEach((button) => {
+      button.addEventListener('click', () => neighbour(Number(button.dataset.apSkip))?.click());
+    });
     somethings.forEach((b) => b.addEventListener('click', playSomething));
-    new MutationObserver(syncSomething).observe(grid, { childList: true });   // live filtering swaps the grid
-    syncSomething();
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('.play-btn[data-src]')) syncQueue();
+    });
+    new MutationObserver(syncQueue).observe(grid, { childList: true, subtree: true });
+    syncQueue();
   }
 
   /* ---------- follow creators ---------- */
@@ -509,6 +567,7 @@
   const filtersEl = document.getElementById('filters');
   const toggleBtn = form.querySelector('[data-filters-toggle]');
   const countEl = form.querySelector('[data-filters-count]');
+  const resultsStatus = document.querySelector('[data-discover-status]');
   const ADVANCED = ['tag', 'key', 'price', 'license', 'exclusive', 'following', 'hide_owned'];
   const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let timer;
@@ -518,7 +577,7 @@
   const currentParams = () => {
     const params = new URLSearchParams(new FormData(form));
     [...params.keys()].forEach((k) => { if (!params.get(k)) params.delete(k); });
-    if (params.get('sort') === 'new') params.delete('sort');
+    if (params.get('sort') === 'auto') params.delete('sort');
     return params;
   };
   const updateCount = () => {
@@ -534,12 +593,13 @@
       if (!el.name) return;
       if (el.type === 'radio') el.checked = el.value === (p.get(el.name) || '');
       else if (el.type === 'checkbox') el.checked = p.get(el.name) === '1';
-      else if (el.tagName === 'SELECT') el.value = p.get(el.name) || (el.name === 'sort' ? 'new' : '');
+      else if (el.tagName === 'SELECT') el.value = p.get(el.name) || (el.name === 'sort' ? 'auto' : '');
       else el.value = p.get(el.name) || '';
     });
   };
 
-  const run = async (mode = 'push') => {
+  const run = async (mode = 'push', focusResults = false) => {
+    clearTimeout(timer);
     const params = currentParams();
     const qs = params.toString();
     const next = qs ? `${location.pathname}?${qs}` : location.pathname;
@@ -560,7 +620,9 @@
       results.removeAttribute('aria-busy');
       applyView();
       updateTotal();
+      if (resultsStatus) resultsStatus.textContent = results.querySelector('.result-count')?.textContent || 'No listings';
       syncButtons();
+      if (focusResults && document.activeElement === document.body) results.focus({ preventScroll: true });
     } catch (err) {
       if (err.name !== 'AbortError') window.location.href = `${location.pathname}?${currentParams()}`;   // plain page load
     }
@@ -578,9 +640,12 @@
   document.addEventListener('click', (e) => {
     const a = e.target.closest('a[data-filter-link]');
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    const params = new URL(a.href, location.href).searchParams;
+    applyParams(params);
+    const represented = currentParams();
+    if ([...params].some(([key, value]) => represented.get(key) !== value)) return;
     e.preventDefault();
-    applyParams(new URL(a.href, location.href).searchParams);
-    run('push');
+    run('push', e.detail === 0 && results.contains(a));
     if (!a.closest('#filters')) form.scrollIntoView({ block: 'start', behavior: reduceMotion() ? 'auto' : 'smooth' });
   });
 
@@ -652,16 +717,20 @@
       if (!res.ok) throw new Error('bad response');
       const html = await res.text();
       const next = res.headers.get('X-Next-Url');
+      if (!results.contains(link) || results.getAttribute('aria-busy') === 'true') return;
       const grid = results.querySelector('.grid[data-main]');
       const before = grid.querySelectorAll('.card').length;
       grid.insertAdjacentHTML('beforeend', html);
       const first = grid.querySelectorAll('.card')[before];
       if (first) { const a = first.querySelector('.card-title a'); if (a) a.focus(); }
-      if (next) { link.href = next; link.textContent = 'Load more'; link.removeAttribute('aria-busy'); }
+      if (next) link.href = next;
       else link.closest('.more').remove();
       syncButtons();
     } catch (err) {
-      window.location.href = link.href;                 // fall back to a normal page load
+      if (results.contains(link) && results.getAttribute('aria-busy') !== 'true') window.location.href = link.href;
+    } finally {
+      link.textContent = 'Load more';
+      link.removeAttribute('aria-busy');
     }
   });
 })();

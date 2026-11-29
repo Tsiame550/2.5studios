@@ -752,6 +752,13 @@ body.landing .site-footer, body.landing .site-footer a { color: #DADED8; }
 .ap-play.is-playing .i-play { display: none; }
 .ap-play.is-playing .i-pause { display: block; }
 .ap-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; }
+.ap-transport { display: flex; flex: none; align-items: center; gap: 2px; }
+.ap-skip[hidden] { display: none; }
+.ap-skip:disabled { opacity: .35; cursor: default; background: transparent; }
+.ap-skip-back { transform: scaleX(-1); }
+.ap-status { font-size: .78rem; color: var(--ink-soft); }
+.ap-inline .ap-status { flex-basis: 100%; }
+.ap-inline .ap-status:empty { margin-top: -10px; }
 .ap-time { flex: none; min-width: 34px; font-size: 0.78rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; text-align: right; }
 .ap-dur { text-align: left; }
 .ap-wave { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; height: 38px; cursor: pointer; touch-action: none; border-radius: 6px; user-select: none; }
@@ -780,6 +787,7 @@ body.landing .site-footer, body.landing .site-footer a { color: #DADED8; }
 .ap-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .ap-by { font-size: 0.78rem; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.dock-open .stage-main { padding-bottom: 82px; }
+body.dock-open #results a { scroll-margin-bottom: 82px; }
 
 /* Inline player on a product page */
 .ap-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin: 20px 0 6px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
@@ -792,7 +800,12 @@ body.dock-open .stage-main { padding-bottom: 82px; }
   .ap-tools { grid-area: tools; }
   .ap-main { grid-area: main; }
   .ap-dock .ap-vol { display: none; }
+  .ap-dock .ap-main { gap: 6px; }
+  .ap-dock .ap-skip { width: 44px; height: 44px; }
+  .ap-dock .ap-wave { gap: 1px; }
+  .ap-dock .ap-wave i { min-width: 0; }
   body.dock-open .stage { padding-bottom: calc(var(--tabbar-h) + 130px); }
+  body.dock-open #results a { scroll-margin-bottom: calc(var(--tabbar-h) + 130px); }
 }
 @media (max-width: 480px) { .ap-inline .ap-vol .ap-range { display: none; } }
 
@@ -1105,9 +1118,16 @@ body.dock-open .stage-main { padding-bottom: 82px; }
 .result-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 6px 0 20px; }
 .result-count { margin: 0; font-size: 0.9rem; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .chips-active { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
-.chips-center { justify-content: center; margin-top: 14px; }
+.chips-active li { min-width: 0; overflow-wrap: anywhere; }
+.discover-recovery { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.discover-recovery-picks { margin-top: 18px; }
+.discover-recovery-picks .vibe-row { justify-content: center; }
 .chip-x { display: inline-flex; align-items: center; gap: 8px; padding: 5px 8px 5px 14px; border-radius: 999px; background: var(--brand); color: var(--cream); font-size: 0.84rem; text-decoration: none; }
-.chip-x span { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(218, 222, 216, 0.22); font-size: 1rem; line-height: 1; }
+.chip-x span { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: rgba(218, 222, 216, 0.22); font-size: 1rem; line-height: 1; }
+@media (pointer: coarse) {
+  .chip-x, .vibe { min-height: 44px; }
+  .vibe { display: inline-flex; align-items: center; }
+}
 .chip-x:hover span { background: rgba(218, 222, 216, 0.4); }
 
 .shelf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 14px; }
@@ -1156,7 +1176,7 @@ body.dock-open .stage-main { padding-bottom: 82px; }
   .toolbar .pills { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -4px; padding: 2px 4px; }
   .toolbar .pills::-webkit-scrollbar { display: none; }
   .toolbar .pill { flex: none; }
-  .search-box { flex: 1 1 140px; }
+  .search-box { flex: 1 1 100%; }
   .search-box input, .search-box input:focus { width: 100%; }
   .select-box select { min-width: 0; }
   .dfilters { position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; max-height: 84vh; overflow: auto; margin: 0; border-radius: 22px 22px 0 0; border-bottom: 0; padding: 0 20px 18px; box-shadow: 0 -18px 40px rgba(20, 26, 14, 0.28); }

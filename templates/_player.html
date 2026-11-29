@@ -8,6 +8,12 @@
 </button>
 {%- endmacro %}
 
+{% macro skip(direction, label) -%}
+<button class="ap-icon-btn ap-skip" type="button" data-ap-skip="{{ direction }}" aria-label="{{ label }}" title="{{ label }}" hidden disabled>
+  <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"{% if direction == -1 %} class="ap-skip-back"{% endif %}><path d="M6 5v14l10-7zM17 5h2v14h-2z"/></svg>
+</button>
+{%- endmacro %}
+
 {% macro wave_block() -%}
 <span class="ap-time" data-ap-cur>0:00</span>
 <div class="ap-wave" data-ap-wave role="slider" tabindex="0" aria-label="Seek preview" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="0:00"></div>
@@ -33,8 +39,11 @@
 {% macro dock() -%}
 <div class="ap ap-dock" id="dock" data-ap="dock" role="region" aria-label="Preview player" hidden>
   <a class="ap-cover" data-ap-cover href="#" tabindex="-1" aria-hidden="true"></a>
-  <div class="ap-meta"><a class="ap-title" data-ap-title href="#"></a><span class="ap-by" data-ap-by></span></div>
-  <div class="ap-main">{{ controls() }}{{ wave_block() }}</div>
+  <div class="ap-meta"><a class="ap-title" data-ap-title href="#"></a><span class="ap-by" data-ap-by></span><span class="ap-status" data-ap-status role="status"></span></div>
+  <div class="ap-main">
+    <div class="ap-transport">{{ skip(-1, 'Previous preview') }}{{ controls() }}{{ skip(1, 'Next preview') }}</div>
+    {{ wave_block() }}
+  </div>
   <div class="ap-tools">
     {{ volume() }}
     {{ heart() }}
@@ -49,5 +58,6 @@
 <div class="ap ap-inline" data-ap="inline" data-src="{{ src }}" data-pid="{{ p.id }}" data-title="{{ p.title }}" data-peaks="{{ peaks|tojson|forceescape }}" data-autopeaks>
   <div class="ap-main">{{ controls() }}{{ wave_block() }}</div>
   <div class="ap-tools">{{ volume() }}{{ heart(p.id, on) }}</div>
+  <span class="ap-status" data-ap-status role="status"></span>
 </div>
 {%- endmacro %}

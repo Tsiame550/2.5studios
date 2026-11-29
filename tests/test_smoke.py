@@ -50,11 +50,33 @@ class Smoke(unittest.TestCase):
 
         # discover + live partial + search
         self.assertIn("Night Tape", self.buyer.get("/discover").get_data(as_text=True))
-        part = self.buyer.get("/discover?partial=1&q=lo-fi&category=beat").get_data(as_text=True)
+        part = self.buyer.get("/discover", query_string={
+            "partial": 1, "q": "tape  ALICE lo-fi", "category": "beat",
+        }).get_data(as_text=True)
         self.assertIn("Night Tape", part)
+        self.assertIn('aria-label="Remove filter: Beats"', part)
         self.assertNotIn("<html", part)
-        self.assertIn("Nothing matches", self.buyer.get("/discover?partial=1&q=zzz").get_data(as_text=True))
-        self.assertIn("Nothing matches", self.buyer.get("/discover?partial=1&q=%25").get_data(as_text=True))
+        for query in ("zzz", "%", "_"):
+            empty = self.buyer.get("/discover", query_string={
+                "partial": 1, "q": query, "bpm_min": 90, "bpm_max": 119,
+            }).get_data(as_text=True)
+            self.assertIn('data-total="0"', empty)
+            self.assertIn("No tracks found", empty)
+            self.assertRegex(empty, r'href="/discover\?bpm_min=90&amp;bpm_max=119"[^>]*>Clear search')
+        tempo = self.buyer.get("/discover?partial=1&bpm_min=90&bpm_max=119").get_data(as_text=True)
+        self.assertIn("Night Tape", tempo)
+        self.assertIn('aria-label="Remove filter: 90–119 BPM"', tempo)
+
+        remix = self.seller.post("/studio/new", content_type="multipart/form-data", data={
+            "csrf_token": token(self.seller, "/studio/new"), "title": "Night Remix Tape",
+            "category": "beat", "price": "5", "description": "Remix", "file": (io.BytesIO(b"PKzip"), "remix.zip"),
+        })
+        self.assertEqual(remix.status_code, 302)
+        search_url = "/discover?partial=1&q=night+tape"
+        recommended = self.buyer.get(search_url).get_data(as_text=True)
+        newest = self.buyer.get(search_url + "&sort=new").get_data(as_text=True)
+        self.assertLess(recommended.index(">Night Tape</a>"), recommended.index(">Night Remix Tape</a>"))
+        self.assertLess(newest.index(">Night Remix Tape</a>"), newest.index(">Night Tape</a>"))
 
         # buyer: CSRF, gated download, buy, download
         register(self.buyer, "bob", "listener")

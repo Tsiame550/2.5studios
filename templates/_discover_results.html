@@ -4,22 +4,28 @@
   <button type="button" data-view-set="grid" aria-pressed="true" aria-label="Grid view" title="Grid view"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4"/></svg></button>
   <button type="button" data-view-set="list" aria-pressed="false" aria-label="List view" title="List view"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6.5h11M9 12h11M9 17.5h11"/><circle cx="4.5" cy="6.5" r=".8" fill="currentColor"/><circle cx="4.5" cy="12" r=".8" fill="currentColor"/><circle cx="4.5" cy="17.5" r=".8" fill="currentColor"/></svg></button>
 </div>{% endmacro %}
+{% macro browse_links(tags, tempo_bands) %}
+<div class="vibe-row">
+  {% for t, _ in tags %}
+  <a class="vibe" href="{{ url_for('discover', tag=t|lower) }}" data-filter-link>{{ t }}</a>
+  {% endfor %}
+  {% for lo, hi in tempo_bands %}
+  <a class="vibe" href="{{ url_for('discover', bpm_min=lo, bpm_max=hi) }}" data-filter-link>{{ lo }}–{{ hi }} BPM</a>
+  {% endfor %}
+</div>
+{% endmacro %}
 <span hidden data-total="{{ total }}"></span>
+{% if default_view and (facets.tags or facets.tempo_bands) %}
+<section class="shelf" aria-labelledby="shelf-browse">
+  <h2 class="shelf-title" id="shelf-browse">Browse by genre, vibe or tempo</h2>
+  {{ browse_links(facets.tags[:8], facets.tempo_bands) }}
+</section>
+{% endif %}
 {% if default_view %}
   {% if trend %}
   <section class="shelf" aria-labelledby="shelf-trend">
     <h2 class="shelf-title" id="shelf-trend">{{ trend_label }}</h2>
     {{ trend_row(trend) }}
-  </section>
-  {% endif %}
-  {% if facets_tags %}
-  <section class="shelf" aria-labelledby="shelf-vibe">
-    <h2 class="shelf-title" id="shelf-vibe">Browse by genre &amp; vibe</h2>
-    <div class="vibe-row">
-      {% for t, n in facets_tags %}
-      <a class="vibe" href="{{ url_for('discover', tag=t|lower) }}" data-filter-link>{{ t }} <em>{{ n }}</em></a>
-      {% endfor %}
-    </div>
   </section>
   {% endif %}
   {% for title, items, more in shelves %}
@@ -38,20 +44,20 @@
   </section>
   {% endif %}
   {% if products %}
-  <div class="shelf-head"><h2 class="shelf-title">New releases</h2><p class="result-count" role="status">{{ total }} listing{{ '' if total == 1 else 's' }}</p>{{ view_toggle() }}</div>
+  <div class="shelf-head"><h2 class="shelf-title">New releases</h2><p class="result-count">{{ total }} listing{{ '' if total == 1 else 's' }}</p>{{ view_toggle() }}</div>
   {% endif %}
 {% else %}
   <div class="result-bar">
-    <p class="result-count" role="status">{{ total }} result{{ '' if total == 1 else 's' }}{% if f.sort != 'new' %} &middot; {{ SORT_LABELS[f.sort]|lower }}{% endif %}</p>
+    <p class="result-count">{{ total }} result{{ '' if total == 1 else 's' }}</p>
     {% if chips %}
     <ul class="chips-active" aria-label="Active filters">
       {% for label, url in chips %}
       <li><a class="chip-x" href="{{ url }}" data-filter-link aria-label="Remove filter: {{ label }}">{{ label }} <span aria-hidden="true">&times;</span></a></li>
       {% endfor %}
     </ul>
-    <a class="clear-all" href="{{ clear_url }}" data-filter-link>Clear all</a>
+    {% if products %}<a class="clear-all" href="{{ clear_url }}" data-filter-link>Clear all</a>{% endif %}
     {% endif %}
-    {{ view_toggle() }}
+    {% if products %}{{ view_toggle() }}{% endif %}
   </div>
 {% endif %}
 
@@ -64,15 +70,24 @@
   {% endif %}
 {% else %}
   <div class="empty">
-    {% if chips or f.category %}
-    <p><strong>Nothing matches those filters.</strong></p>
-    <p>Try removing one, or start again.</p>
-    {% if chips %}
-    <ul class="chips-active chips-center">
-      {% for label, url in chips %}<li><a class="chip-x" href="{{ url }}" data-filter-link>{{ label }} <span aria-hidden="true">&times;</span></a></li>{% endfor %}
-    </ul>
+    {% if first_page_url %}
+    <p><strong>There are no listings on this page.</strong></p>
+    <p class="empty-actions"><a class="btn btn-sm" href="{{ first_page_url }}">Back to first results</a></p>
+    {% elif chips %}
+    <p><strong>{{ 'No tracks found for “' ~ f.q ~ '”.' if f.q else 'Nothing matches those filters.' }}</strong></p>
+    <p>{{ 'Try a title, creator name or tag, or remove a filter above.' if f.q else 'Remove a filter above to broaden your results.' }}</p>
+    <div class="empty-actions discover-recovery">
+      {% if without_query_url and without_query_url != clear_url %}
+      <a class="btn btn-sm" href="{{ without_query_url }}" data-filter-link>Clear search</a>
+      {% endif %}
+      <a class="btn btn-outline btn-sm" href="{{ clear_url }}" data-filter-link>Browse all listings</a>
+    </div>
+    {% if facets.tags or facets.tempo_bands %}
+    <div class="discover-recovery-picks">
+      <p>Try a genre or tempo</p>
+      {{ browse_links(facets.tags[:3], facets.tempo_bands) }}
+    </div>
     {% endif %}
-    <p class="empty-actions"><a class="btn btn-sm" href="{{ clear_url }}" data-filter-link>Clear filters</a></p>
     {% elif is_creator %}
     <p><strong>Nothing has been listed yet.</strong></p>
     <p class="empty-actions"><a class="btn btn-sm" href="{{ url_for('sell') }}">List the first one</a></p>

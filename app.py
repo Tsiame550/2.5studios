@@ -900,7 +900,8 @@ PRICE_BANDS = {                       # key -> (label, min_cents, max_cents)
     "over25": ("$25 and up", 2500, None),
 }
 BPM_LIMITS = (40, 300)
-SORT_LABELS = {"new": "Newest", "popular": "Most popular", "price_low": "Price: low to high",
+TEMPO_BANDS = ((40, 89), (90, 119), (120, 149), (150, 300))
+SORT_LABELS = {"auto": "Recommended", "new": "Newest", "popular": "Most popular", "price_low": "Price: low to high",
                "price_high": "Price: high to low"}
 # Played + bought, so a track people actually buy rises above one that is only previewed.
 POPULARITY = ("(SELECT COUNT(*) FROM events e WHERE e.product_id = p.id AND e.kind = 'play' "
@@ -913,18 +914,19 @@ SORTS["popular"] = "(plays + 3 * sales) DESC, p.created_at DESC, p.id DESC"
 
 def _int_arg(name, lo, hi):
     raw = request.args.get(name, "").strip()
-    if not raw.lstrip("-").isdigit():
+    try:
+        return min(max(int(raw), lo), hi)
+    except ValueError:
         return None
-    return min(max(int(raw), lo), hi)
 
 
 def discover_filters():
     """Read and validate every Discover filter from the query string. Unknown values are dropped."""
     a = request.args
     f = {
-        "q": a.get("q", "").strip()[:80],
+        "q": " ".join(a.get("q", "").split())[:80].rstrip(),
         "category": a.get("category", "") if a.get("category", "") in CATEGORIES else "",
-        "sort": a.get("sort", "new") if a.get("sort", "new") in SORTS else "new",
+        "sort": a.get("sort") if a.get("sort") in SORT_LABELS else "auto",
         "tag": a.get("tag", "").strip().lower()[:40],
         "key": a.get("key", "").strip()[:20],
         "bpm_min": _int_arg("bpm_min", *BPM_LIMITS),
@@ -947,7 +949,7 @@ def filter_params(f, **override):
     for k in ("q", "category", "tag", "key", "price", "license"):
         if f.get(k):
             out[k] = f[k]
-    if f.get("sort") and f["sort"] != "new":
+    if f.get("sort") and f["sort"] != "auto":
         out["sort"] = f["sort"]
     for k in ("bpm_min", "bpm_max"):
         if f.get(k) is not None:
@@ -969,10 +971,10 @@ def discover_where(f):
     sql, params = " WHERE p.active = 1", []
     if f["category"]:
         sql += " AND p.category = ?"; params.append(f["category"])
-    if f["q"]:
+    for term in dict.fromkeys(f["q"].split()):
         sql += (" AND (p.title LIKE ? ESCAPE '\\' OR p.genre LIKE ? ESCAPE '\\' "
                 "OR p.tags LIKE ? ESCAPE '\\' OR u.username LIKE ? ESCAPE '\\')")
-        params += [like_pattern(f["q"])] * 4
+        params.extend([like_pattern(term)] * 4)
     if f["tag"]:
         clause, extra = tag_clause(f["tag"])
         sql += " AND " + clause; params += extra
@@ -997,6 +999,20 @@ def discover_where(f):
         sql += (" AND p.id NOT IN (SELECT product_id FROM purchases WHERE user_id = ?) AND p.seller_id != ?")
         params += [g.user["id"], g.user["id"]]
     return sql, params
+
+
+def discover_order(f):
+    if f["sort"] != "auto":
+        return SORTS[f["sort"]], []
+    if not f["q"]:
+        return SORTS["new"], []
+    q = f["q"]
+    return (
+        "CASE WHEN p.title = ? COLLATE NOCASE THEN 0 "
+        "WHEN p.title LIKE ? ESCAPE '\\' THEN 1 "
+        "WHEN u.username = ? COLLATE NOCASE THEN 2 ELSE 3 END, " + SORTS["new"],
+        [q, like_pattern(q), q],
+    )
 
 
 def discover_facets():
@@ -1024,6 +1040,7 @@ def discover_facets():
         "tags": [(t[0], t[1]) for t in top_tags],
         "musical_keys": sorted((v[0] for v in keys.values()), key=str.lower),
         "bpm": (min(bpms), max(bpms)) if bpms else None,
+        "tempo_bands": [(lo, hi) for lo, hi in TEMPO_BANDS if any(lo <= bpm <= hi for bpm in bpms)],
         "licences": [k for k in LICENSES if k in licences],
         "any_exclusive": any(r["exclusive"] for r in rows),
     }
@@ -1036,6 +1053,8 @@ def filter_chips(f):
     chips = []
     if f["q"]:
         chips.append((f"“{f['q']}”", drop(q="")))
+    if f["category"]:
+        chips.append((CATEGORIES[f["category"]], drop(category="")))
     if f["tag"]:
         chips.append((f["tag"].title() if f["tag"].islower() else f["tag"], drop(tag="")))
     if f["key"]:
@@ -1054,13 +1073,15 @@ def filter_chips(f):
         chips.append(("From creators I follow", drop(following=False)))
     if f["hide_owned"]:
         chips.append(("Hiding what I own", drop(hide_owned=False)))
+    if f["sort"] != "auto":
+        chips.append((SORT_LABELS[f["sort"]], drop(sort="auto")))
     return chips
 
 
 def is_default_view(f):
     """True for the plain landing view: shelves are shown instead of a bare result list."""
     return not (f["q"] or f["category"] or f["tag"] or f["key"] or f["bpm_min"] is not None or f["bpm_max"] is not None
-                or f["price"] or f["license"] or f["exclusive"] or f["following"] or f["hide_owned"]) and f["sort"] == "new"
+                or f["price"] or f["license"] or f["exclusive"] or f["following"] or f["hide_owned"]) and f["sort"] == "auto"
 
 
 def shelf(where, params, order="p.created_at DESC, p.id DESC", limit=12):
@@ -1078,19 +1099,28 @@ def discover():
     where, params = discover_where(f)
     db = get_db()
     total = db.execute(f"SELECT COUNT(*) FROM products p JOIN users u ON u.id = p.seller_id{where}", params).fetchone()[0]
-    rows = db.execute(f"{DISCOVER_SELECT}{where} ORDER BY {SORTS[f['sort']]} LIMIT ? OFFSET ?",
-                      params + [DISCOVER_PAGE + 1, (page - 1) * DISCOVER_PAGE]).fetchall()
+    order, order_params = discover_order(f)
+    rows = db.execute(f"{DISCOVER_SELECT}{where} ORDER BY {order} LIMIT ? OFFSET ?",
+                      params + order_params + [DISCOVER_PAGE + 1, (page - 1) * DISCOVER_PAGE]).fetchall()
     has_more = len(rows) > DISCOVER_PAGE
     products = rows[:DISCOVER_PAGE]
     next_url = url_for("discover", **filter_params(f), page=page + 1) if has_more else None
 
     shelves = []
     state = {"next_url": next_url, "f": f, "total": total, "chips": filter_chips(f), "page": page,
-             "clear_url": url_for("discover"), "SORT_LABELS": SORT_LABELS, "default_view": is_default_view(f)}
-    if page == 1 and is_default_view(f):                       # the shelves only show on the plain, unfiltered first page
+             "clear_url": url_for("discover"), "SORT_LABELS": SORT_LABELS}
+    partial = request.args.get("partial")
+    default_landing = page == 1 and is_default_view(f)
+    state["default_view"] = default_landing
+    if not partial or default_landing or (page == 1 and not products):
+        state["facets"] = discover_facets()
+    if f["q"]:
+        state["without_query_url"] = url_for("discover", **filter_params(f, q=""))
+    if page > 1 and not products:
+        state["first_page_url"] = url_for("discover", **filter_params(f))
+    if default_landing:                       # the shelves only show on the plain, unfiltered first page
         state["trend"], state["trend_label"] = trending_products()
         state["creators"] = top_creators()
-        state["facets_tags"] = discover_facets()["tags"]
         if g.user is not None:
             mine = shelf("p.seller_id IN (SELECT creator_id FROM follows WHERE follower_id = ?)", [g.user["id"]])
             if mine:
@@ -1102,13 +1132,12 @@ def discover():
                 shelves.append((label, items, url_for("discover", price=key)))
     state["shelves"] = shelves
     state.update(row_state(products + [p for _, items, _ in shelves for p in items]))
-    if request.args.get("partial"):
+    if partial:
         if page > 1:                                                # "Load more": just the next cards
             resp = make_response(render_template("_cards.html", products=products, **state))
             resp.headers["X-Next-Url"] = next_url or ""
             return resp
         return render_template("_discover_results.html", products=products, **state)
-    state["facets"] = discover_facets()
     state["PRICE_BANDS"] = PRICE_BANDS
     return render_template("discover.html", products=products, **state)
 

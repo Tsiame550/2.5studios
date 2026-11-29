@@ -1,0 +1,45 @@
+{% extends "shell.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Cart · 2.5 Studios{% endblock %}
+{% block tab %}Cart{% endblock %}
+{% block content %}
+<section class="page">
+  <header class="intro intro-art">
+    <p class="eyebrow">Your cart</p>
+    <h1>{{ 'Ready when you are.' if items else 'Your cart is empty.' }}</h1>
+  </header>
+
+  {% if items %}
+  <ul class="tracks">
+    {% for p in items %}
+    <li class="track track-cart">
+      <div class="track-cover" style="background-image: {% if p.cover %}url('{{ url_for('media', kind='covers', filename=p.cover) }}'){% else %}{{ p.id|cover_bg }}{% endif %}">
+        <a class="card-link" href="{{ url_for('product', pid=p.id) }}" aria-label="View {{ p.title }}"></a>
+      </div>
+      <div class="track-info">
+        <h2 class="track-title"><a href="{{ url_for('product', pid=p.id) }}">{{ p.title }}</a></h2>
+        <p class="track-by">by {{ p.seller }} &middot; {{ CATEGORIES[p.category] }}</p>
+      </div>
+      <span class="track-price">{{ p.price_cents|price }}</span>
+      <form method="post" action="{{ url_for('cart_remove', pid=p.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="cart-btn is-ghost" type="submit" aria-label="Remove {{ p.title }} from cart" title="Remove">{{ icon('close', 18) }}</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+
+  <div class="cart-total">
+    <p><span class="muted">Total</span> <strong>{{ total|price if total else 'Free' }}</strong></p>
+    <form method="post" action="{{ url_for('checkout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-lg" type="submit">{{ 'Check out' if g.user else 'Sign in to check out' }}</button>
+    </form>
+  </div>
+  <p class="muted small">Checkout is simulated in this build. No payment is taken.</p>
+  {% else %}
+  <p class="intro-sub">Add a beat, pack or tool and it will wait for you here.</p>
+  <a class="btn" href="{{ url_for('discover') }}">Back to Discover</a>
+  {% endif %}
+</section>
+{% endblock %}

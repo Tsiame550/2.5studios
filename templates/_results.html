@@ -1,0 +1,53 @@
+{# The one card grid used by Discover (full page + live-filter partial) and Favourites.
+   Covers are real <img> tags: lazy-loaded, 480px thumbnails when available, gradient shows while they load. #}
+{% from "_player.html" import heart %}
+{% from "_social.html" import trend_row, crew_row %}
+{% if trend %}
+  <section class="shelf" aria-labelledby="shelf-trend">
+    <h2 class="shelf-title" id="shelf-trend">{{ trend_label }}</h2>
+    {{ trend_row(trend) }}
+  </section>
+{% endif %}
+{% if creators %}
+  <section class="shelf" aria-labelledby="shelf-crew">
+    <h2 class="shelf-title" id="shelf-crew">Top creators</h2>
+    {{ crew_row(creators, following_names) }}
+  </section>
+{% endif %}
+{% if products %}
+  {% if trend or creators %}<h2 class="shelf-title">New releases</h2>{% endif %}
+  <div class="grid">
+    {% for p in products %}
+    {% set src = cover_src(p) %}
+    {% set bg %}{% if src %}url('{{ src }}'){% else %}{{ p.id|cover_bg }}{% endif %}{% endset %}
+    <article class="card">
+      <div class="card-media" style="background-image: {{ p.id|cover_bg }}">
+        {% if src %}<img class="card-img" src="{{ src }}" alt="" width="480" height="480" loading="lazy" decoding="async">{% endif %}
+        <a class="card-link" href="{{ url_for('product', pid=p.id) }}" aria-label="View {{ p.title }}"></a>
+        {{ heart(p.id, p.id in fav_ids, 'fav-on-cover') }}
+        {% if p.exclusive %}<span class="card-flag">Exclusive</span>{% endif %}
+        {% if p.preview %}
+        <span class="card-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <button class="play-btn" type="button" aria-pressed="false" aria-label="Play preview of {{ p.title }}"
+                data-src="{{ url_for('media', kind='previews', filename=p.preview) }}"
+                data-pid="{{ p.id }}" data-title="{{ p.title }}" data-seller="{{ p.seller }}"
+                data-url="{{ url_for('product', pid=p.id) }}" data-bg="{{ bg|trim }}"
+                data-peaks="{{ (p.id|wave_peaks)|tojson|forceescape }}">
+          {% include "_play_icons.html" %}
+        </button>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        <h2 class="card-title"><a href="{{ url_for('product', pid=p.id) }}">{{ p.title }}</a></h2>
+        <p class="card-meta"><span class="card-meta-text"><a class="card-by" href="{{ url_for('creator', username=p.seller) }}">{{ p.seller }}</a> &middot; {{ CATEGORIES[p.category] }}</span>{% set av = avatar_url(p.seller_avatar) %}<a class="card-avatar" href="{{ url_for('creator', username=p.seller) }}" title="{{ p.seller }}" aria-hidden="true" tabindex="-1">{% if av %}<img src="{{ av }}" alt="" width="24" height="24" loading="lazy" decoding="async">{% else %}{{ p.seller[:1]|upper }}{% endif %}</a></p>
+        <p class="card-price">{{ p.price_cents|price }}</p>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="empty">
+    <p><strong>Nothing matches yet.</strong></p>
+    <p>Try a different search, or <a href="{{ url_for('sell') }}">list the first one</a>.</p>
+  </div>
+{% endif %}

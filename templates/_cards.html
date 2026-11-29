@@ -1,0 +1,40 @@
+{# One page of product cards. Used by _results.html and by the "Load more" fragment. #}
+{% from "_player.html" import heart %}
+{% for p in products %}
+{% set src = cover_src(p) %}
+{% set bg %}{% if src %}url('{{ src }}'){% else %}{{ p.id|cover_bg }}{% endif %}{% endset %}
+<article class="card">
+  <div class="card-media" style="background-image: {{ p.id|cover_bg }}">
+    {% if src %}<img class="card-img" src="{{ src }}" alt="" width="480" height="480" loading="lazy" decoding="async">{% endif %}
+    <a class="card-link" href="{{ url_for('product', pid=p.id) }}" aria-label="View {{ p.title }}"></a>
+    {{ heart(p.id, p.id in fav_ids, 'fav-on-cover') }}
+    {% set owned = owned_ids is defined and p.id in owned_ids %}
+    {% set yours = mine_ids is defined and p.id in mine_ids %}
+    {% set carted = in_cart is defined and p.id in in_cart %}
+    {% if p.exclusive or owned or yours or carted %}
+    <span class="card-flags">
+      {% if owned %}<span class="card-flag card-flag-owned">Owned</span>{% elif yours %}<span class="card-flag card-flag-owned">Yours</span>{% elif carted %}<span class="card-flag card-flag-owned">In cart</span>{% endif %}
+      {% if p.exclusive %}<span class="card-flag">Exclusive</span>{% endif %}
+    </span>
+    {% endif %}
+    {% if p.preview %}
+    <span class="card-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    <button class="play-btn" type="button" aria-pressed="false" aria-label="Play preview of {{ p.title }}"
+            data-src="{{ url_for('media', kind='previews', filename=p.preview) }}"
+            data-pid="{{ p.id }}" data-title="{{ p.title }}" data-seller="{{ p.seller }}"
+            data-url="{{ url_for('product', pid=p.id) }}" data-bg="{{ bg|trim }}"
+            data-peaks="{{ (p.id|wave_peaks)|tojson|forceescape }}">
+      {% include "_play_icons.html" %}
+    </button>
+    {% endif %}
+  </div>
+  <div class="card-body">
+    <h2 class="card-title"><a href="{{ url_for('product', pid=p.id) }}">{{ p.title }}</a></h2>
+    <p class="card-meta"><span class="card-meta-text"><a class="card-by" href="{{ url_for('creator', username=p.seller) }}">{{ p.seller }}</a> &middot; {{ CATEGORIES[p.category] }}</span>{% set av = avatar_url(p.seller_avatar) %}<a class="card-avatar" href="{{ url_for('creator', username=p.seller) }}" title="{{ p.seller }}" aria-hidden="true" tabindex="-1">{% if av %}<img src="{{ av }}" alt="" width="24" height="24" loading="lazy" decoding="async">{% else %}{{ p.seller[:1]|upper }}{% endif %}</a></p>
+    {% set spec = [] %}{% if p.bpm %}{% set _ = spec.append(p.bpm ~ ' BPM') %}{% endif %}{% if p.musical_key %}{% set _ = spec.append(p.musical_key) %}{% endif %}
+    {% if spec %}<p class="card-spec">{{ spec|join(' · ') }}</p>{% endif %}
+    {% set tl = p|tag_list(2) %}{% if tl %}<p class="card-tags">{% for tg in tl %}<a href="{{ url_for('discover', tag=tg|lower) }}">{{ tg }}</a>{% endfor %}</p>{% endif %}
+    <p class="card-price">{{ p.price_cents|price }}{% if p.plays %}<span class="card-plays">{{ '{:,}'.format(p.plays) }} play{{ '' if p.plays == 1 else 's' }}</span>{% endif %}</p>
+  </div>
+</article>
+{% endfor %}

@@ -1,0 +1,61 @@
+{% extends "admin/base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block heading %}Audit log{% endblock %}
+{% block sub %}Append-only record of everything staff do · times are UTC{% endblock %}
+{% macro sort_link(name, label) -%}
+  {%- set nd = 'asc' if page.sort == name and page.direction == 'desc' else 'desc' -%}
+  <a href="{{ url_for('admin.audit_log', **dict(args.to_dict(), sort=name, dir=nd, page=1)) }}">{{ label }}{% if page.sort == name %} {{ '▲' if page.direction == 'asc' else '▼' }}{% endif %}</a>
+{%- endmacro %}
+{% block content %}
+<form class="toolbar" method="get" role="search">
+  <input type="search" name="q" value="{{ args.get('q', '') }}" placeholder="Search action, person, target, IP  ( / )" data-search aria-label="Search the audit log">
+  <select name="area" aria-label="Area">
+    <option value="">All areas</option>
+    {% for a in areas %}<option value="{{ a }}"{% if args.get('area') == a %} selected{% endif %}>{{ a }}</option>{% endfor %}
+  </select>
+  <label class="inline-label">From <input type="date" name="from" value="{{ args.get('from', '') }}"></label>
+  <label class="inline-label">To <input type="date" name="to" value="{{ args.get('to', '') }}"></label>
+  <select name="per" aria-label="Rows per page">
+    {% for n in (25, 50, 100) %}<option value="{{ n }}"{% if page.per == n %} selected{% endif %}>{{ n }} rows</option>{% endfor %}
+  </select>
+  <button class="btn" type="submit">Filter</button>
+  <a class="btn" href="{{ url_for('admin.audit_log') }}">Reset</a>
+  <span class="spacer"></span>
+  <a class="btn" href="{{ url_for('admin.audit_log', **dict(args.to_dict(), format='csv')) }}">Export CSV</a>
+</form>
+
+<div class="table-wrap">
+  <table class="data">
+    <thead><tr>
+      <th>{{ sort_link('at', 'Time') }}</th><th>{{ sort_link('actor', 'Who') }}</th>
+      <th>{{ sort_link('action', 'Action') }}</th><th>{{ sort_link('target', 'Target') }}</th><th>IP</th>
+    </tr></thead>
+    <tbody>
+    {% for r in page.rows %}
+      <tr tabindex="0" data-detail='{{ [["Action", r.action], ["Who", r.actor_name], ["Target", (r.target_type ~ " " ~ r.target_id)|trim], ["Time (UTC)", r.at], ["Before", r.before_json], ["After", r.after_json], ["IP", r.ip], ["Browser", r.user_agent]]|tojson }}'>
+        <td class="mono nowrap">{{ r.at }}</td>
+        <td>{{ r.actor_name }}</td>
+        <td class="mono">{{ r.action }}</td>
+        <td>{% if r.target_type %}{{ r.target_type }} <span class="mono">{{ r.target_id }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td class="mono">{{ r.ip or '—' }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="empty">No entries match.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="pager">
+  <span class="muted num">{{ page.first }}–{{ page.last }} of {{ '{:,}'.format(page.total) }}</span>
+  <span class="spacer"></span>
+  {% if page.page > 1 %}<a class="btn" href="{{ url_for('admin.audit_log', **dict(args.to_dict(), page=page.page - 1)) }}">← Newer</a>{% endif %}
+  <span class="muted">Page {{ page.page }} of {{ page.pages }}</span>
+  {% if page.page < page.pages %}<a class="btn" href="{{ url_for('admin.audit_log', **dict(args.to_dict(), page=page.page + 1)) }}">Older →</a>{% endif %}
+</div>
+
+<aside class="drawer" data-drawer hidden role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+  <header><h2 id="drawer-title">Entry</h2><button class="chip" type="button" data-close-drawer>Close <kbd>Esc</kbd></button></header>
+  <dl class="detail" data-drawer-body></dl>
+</aside>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% from "_logo.html" import logo_mark %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}2.5 Studios{% endblock %}</title>
+  <meta name="description" content="Buy, sell and discover beats, sample packs and music tools.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+  <a class="skip-link" href="#main">Skip to content</a>
+  {% block art %}{% endblock %}
+  <header class="site-header{% block header_class %}{% endblock %}">
+    <a class="logo" href="{{ url_for('index') }}" aria-label="2.45 Studios home">{{ logo_mark(34) }}</a>
+    <nav class="nav" aria-label="Main">
+      {% if g.user and is_creator %}
+        <a class="nav-link" href="{{ url_for('dashboard') }}">Studio</a>
+        <a class="nav-link" href="{{ url_for('sell') }}">Upload</a>
+        <a class="nav-link" href="{{ url_for('discover') }}">Marketplace</a>
+      {% endif %}
+      {% if g.user and not is_creator %}
+        <a class="nav-link" href="{{ url_for('discover') }}">Discover</a>
+        <a class="nav-link" href="{{ url_for('library') }}">Library</a>
+        <a class="nav-link" href="{{ url_for('cart') }}">Cart{% if cart_count %} ({{ cart_count }}){% endif %}</a>
+      {% endif %}
+      {% if g.user %}
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-outline btn-sm" type="submit">Sign Out</button>
+        </form>
+      {% else %}
+        <a class="btn btn-outline btn-sm" href="{{ url_for('login') }}">Sign In</a>
+        <a class="btn btn-sm" href="{{ url_for('register') }}">Create Account</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      <div class="flashes" role="status">
+        {% for category, message in messages %}
+          <p class="flash flash-{{ category }}">{{ message }}</p>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  <main id="main">{% block content %}{% endblock %}</main>
+
+  <footer class="site-footer">
+    <a class="logo logo-light" href="{{ url_for('index') }}" aria-label="2.45 Studios home">{{ logo_mark(30) }}</a>
+    <nav aria-label="Footer">
+      <a href="{{ url_for('page', slug='about') }}">About</a>
+      <a href="{{ url_for('page', slug='help') }}">Help</a>
+      <a href="{{ url_for('page', slug='terms') }}">Terms</a>
+      <a href="{{ url_for('page', slug='contact') }}">Contact</a>
+    </nav>
+  </footer>
+  <script src="{{ url_for('static', filename='js/main.js', v='3') }}" defer></script>
+</body>
+</html>

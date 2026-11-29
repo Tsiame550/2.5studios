@@ -1,0 +1,279 @@
+{% extends "shell.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Create listing · 2.5 Studios{% endblock %}
+{% macro err(name) %}{% if errors.get(name) %}<span class="field-error">{{ errors[name] }}</span>{% endif %}{% endmacro %}
+{% set types = [
+  ('beat', 'Beats', 'Instrumentals for your next hit.', 'bars'),
+  ('song', 'Songs', 'Finished tracks and vocals.', 'note'),
+  ('sample_pack', 'Sample Packs', 'Sounds, loops, and more.', 'layers'),
+  ('tool', 'Music Tools', 'Presets, plugins and other tools.', 'dial'),
+] %}
+
+{% block topbar_class %} topbar-studio{% endblock %}
+{% block topbar_inner %}
+  <div class="topbar-left">
+    <a class="back-btn" href="{{ url_for('dashboard') }}" data-back aria-label="Go back">{{ icon('arrow-left', 20) }}</a>
+    <span class="topbar-title">Create Listing</span>
+  </div>
+  <div class="topbar-right">
+    <a class="btn btn-outline btn-sm store-btn" href="{{ url_for('discover', q=g.user.username) }}">View Store {{ icon('external', 14) }}</a>
+  </div>
+{% endblock %}
+
+{% block content %}
+<div class="studio">
+  <div class="studio-main">
+    <header class="studio-intro has-art">
+      <div>
+        <p class="eyebrow">Share your sound</p>
+        <h1>Create a new listing</h1>
+        <p class="intro-sub">Sell your beats, sample packs, and music tools. Reach creators worldwide and grow your sound.</p>
+      </div>
+      <div class="signature" aria-hidden="true">
+        <svg width="92" height="76" viewBox="0 0 92 76" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 70c14-6 28-26 40-44 6-9 12-17 21-23-9 11-15 24-17 38-1 7 3 9 9 6 8-4 13-14 16-24-3 9-3 17 1 21 4 3 9 1 14-3"/></svg>
+        <p>Your sound.<br>Your store.</p>
+      </div>
+    </header>
+
+    <form class="wizard" method="post" enctype="multipart/form-data" novalidate data-wizard>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+      <ol class="steps" role="tablist" aria-label="Listing steps">
+        {% for n, label in ((1, 'Basic Info'), (2, 'Files &amp; Preview'), (3, 'Pricing &amp; License'), (4, 'Publish')) %}
+        <li role="presentation"><button class="step-tab{{ ' is-current' if n == 1 }}" type="button" role="tab" data-tab="{{ n }}" aria-selected="{{ 'true' if n == 1 else 'false' }}"><span class="num">{{ n }}</span><span class="step-label">{{ label|safe }}</span></button></li>
+        {% endfor %}
+      </ol>
+
+      {% if errors %}<p class="form-error banner" role="alert">Please fix the highlighted fields. If you had chosen files, attach them again.</p>{% endif %}
+
+      <!-- Step 1: Basic info -->
+      <section class="panel" data-step="1" aria-label="Basic info">
+        <div class="col">
+          <label class="wfield" data-field>
+            <span class="wlabel">Title <span class="req">*</span></span>
+            <input class="input" name="title" maxlength="80" placeholder="e.g. Midnight Drive" value="{{ form.get('title', '') }}" data-required="Add a title.">
+            {{ err('title') }}
+          </label>
+
+          <label class="wfield" data-field>
+            <span class="wlabel">Category <span class="req">*</span></span>
+            <span class="iconfield">
+              {{ icon('note', 17) }}
+              <select class="input" name="category" data-required="Choose a category.">
+                <option value="">Select a category</option>
+                {% for key, label in CATEGORIES.items() %}
+                <option value="{{ key }}" {{ 'selected' if form.get('category') == key }}>{{ label }}</option>
+                {% endfor %}
+              </select>
+              {{ icon('chevron', 16) }}
+            </span>
+            {{ err('category') }}
+          </label>
+
+          <label class="wfield" data-field>
+            <span class="wlabel">Tags</span>
+            <span class="whint">Add tags to help people find your track or tool. Up to 3 show on Discover.</span>
+            <span class="iconfield">
+              {{ icon('sell', 17) }}
+              <input class="input" name="tags" maxlength="120" placeholder="e.g. trap, hip hop, dark, melodic" value="{{ form.get('tags', '') }}">
+            </span>
+          </label>
+
+          <label class="wfield" data-field>
+            <span class="wlabel">Description <span class="req">*</span></span>
+            <span class="whint">Tell buyers what makes this special. Be clear and honest.</span>
+            <textarea class="input" name="description" rows="4" maxlength="1000" placeholder="Describe your beat, sample pack or tool..." data-required="Add a description." data-counter>{{ form.get('description', '') }}</textarea>
+            <span class="counter"><span data-count>0</span>/1000</span>
+            {{ err('description') }}
+          </label>
+        </div>
+
+        <div class="col col-side">
+          <div class="wfield" data-field>
+            <span class="wlabel">Cover image</span>
+            <span class="whint">JPG, PNG or WebP &bull; Shown as a square &bull; 1000&times;1000 or larger</span>
+            <label class="dropzone" data-dropzone data-ext="png,jpg,jpeg,webp" data-max="26214400" data-label="Cover">
+              <input type="file" name="cover" accept=".png,.jpg,.jpeg,.webp">
+              <img class="dz-thumb" data-thumb alt="" hidden>
+              <span class="dz-empty">
+                {{ icon('image', 44) }}
+                <span>Drag and drop your image here</span>
+                <span class="dz-or">or</span>
+                <span class="chip-btn">Choose file</span>
+              </span>
+              <span class="dz-filled" hidden><span data-name></span><button class="chip-btn" type="button" data-clear>Remove</button></span>
+            </label>
+            {{ err('cover') }}
+          </div>
+
+          <div class="wfield" data-field>
+            <span class="wlabel">Preview audio <span class="opt">(optional)</span></span>
+            <span class="whint">Add a short preview so buyers can hear your sound.</span>
+            <label class="file-row" data-dropzone data-ext="mp3,wav,ogg,m4a" data-max="10485760" data-label="Preview">
+              <input type="file" name="preview" accept=".mp3,.wav,.ogg,.m4a">
+              {{ icon('bars', 22) }}
+              <span class="file-text"><strong data-name data-default="Upload audio file">Upload audio file</strong><small>MP3, WAV, OGG or M4A &bull; Max 10MB</small></span>
+              <button class="clear-x" type="button" data-clear aria-label="Remove preview" hidden>{{ icon('close', 16) }}</button>
+              <span class="row-chev">{{ icon('chevron-right', 18) }}</span>
+            </label>
+            {{ err('preview') }}
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 2: Files & details -->
+      <section class="panel" data-step="2" aria-label="Files and preview" hidden>
+        <div class="col">
+          <div class="wfield" data-field>
+            <span class="wlabel">Download file <span class="req">*</span></span>
+            <span class="whint">The file buyers receive. Only people who buy can download it. Max 250MB.</span>
+            <label class="dropzone" data-dropzone data-ext="zip,rar,7z,mp3,wav,flac,aif,aiff,mid,midi,pdf" data-max="262144000" data-label="Download file" data-required="Choose the file buyers will download.">
+              <input type="file" name="file">
+              <span class="dz-empty">
+                {{ icon('file', 44) }}
+                <span>Drag and drop your file here</span>
+                <span class="dz-or">or</span>
+                <span class="chip-btn">Choose file</span>
+                <small>zip, rar, 7z, wav, mp3, flac, aif, mid, pdf</small>
+              </span>
+              <span class="dz-filled" hidden><span data-name></span><button class="chip-btn" type="button" data-clear>Remove</button></span>
+            </label>
+            {{ err('file') }}
+          </div>
+        </div>
+
+        <div class="col col-side">
+          <div class="wlabel sec-title">Track details <span class="opt">(optional)</span></div>
+          <div class="two">
+            <label class="wfield" data-field>
+              <span class="wlabel">Genre</span>
+              <input class="input" name="genre" maxlength="40" placeholder="e.g. Trap" value="{{ form.get('genre', '') }}">
+            </label>
+            <label class="wfield" data-field>
+              <span class="wlabel">BPM</span>
+              <input class="input" name="bpm" inputmode="numeric" placeholder="e.g. 140" value="{{ form.get('bpm', '') }}">
+              {{ err('bpm') }}
+            </label>
+            <label class="wfield" data-field>
+              <span class="wlabel">Key</span>
+              <input class="input" name="musical_key" maxlength="20" placeholder="e.g. F minor" value="{{ form.get('musical_key', '') }}">
+            </label>
+            <label class="wfield" data-field>
+              <span class="wlabel">Length</span>
+              <input class="input" name="length" maxlength="6" placeholder="e.g. 2:34" value="{{ form.get('length', '') }}">
+              <span class="whint">Beats and songs, as m:ss</span>
+              {{ err('length') }}
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 3: Pricing & license -->
+      <section class="panel" data-step="3" aria-label="Pricing and license" hidden>
+        <div class="col">
+          <label class="wfield" data-field>
+            <span class="wlabel">Price (USD)</span>
+            <span class="whint">Set a fair price. Enter 0 to offer it for free.</span>
+            <span class="iconfield">
+              {{ icon('dollar', 17) }}
+              <input class="input" name="price" inputmode="decimal" placeholder="0 for free" value="{{ form.get('price', '') }}">
+            </span>
+            {{ err('price') }}
+          </label>
+        </div>
+        <div class="col col-side">
+          <div class="wfield" data-field>
+            <span class="wlabel">Licence tier</span>
+            <span class="whint">Choose what buyers are allowed to do with it.</span>
+            <div class="licenses" role="radiogroup" aria-label="Licence tier">
+              {% set chosen = form.get('license', 'basic') %}
+              {% for key, L in LICENSES.items() %}
+              <label class="license"><input type="radio" name="license" value="{{ key }}" {{ 'checked' if chosen == key }}>
+                <span class="license-body"><strong>{{ L.name }}</strong><small>{{ L.blurb }} {{ L.summary }}.</small></span>
+              </label>
+              {% endfor %}
+            </div>
+            {{ err('license') }}
+          </div>
+
+          <div class="wfield" data-field>
+            <span class="wlabel">Exclusivity</span>
+            <div class="licenses" role="radiogroup" aria-label="Exclusivity">
+              {% set excl = form.get('exclusive', '0') %}
+              {% for val, (label, blurb) in (('0', EXCLUSIVITY[False]), ('1', EXCLUSIVITY[True])) %}
+              <label class="license"><input type="radio" name="exclusive" value="{{ val }}" {{ 'checked' if excl == val }}>
+                <span class="license-body"><strong>{{ label }}</strong><small>{{ blurb }}</small></span>
+              </label>
+              {% endfor %}
+            </div>
+          </div>
+
+          <div class="wfield" data-field>
+            <span class="wlabel">Files included</span>
+            <span class="whint">Tick every format buyers get in the download. Leave empty to show the file type of your upload.</span>
+            <div class="fmt-picks">
+              {% set picked = form.getlist('formats') if form.getlist is defined else [] %}
+              {% for fmt in FORMATS %}
+              <label class="fmt"><input type="checkbox" name="formats" value="{{ fmt }}" {{ 'checked' if fmt in picked }}><span>{{ fmt }}</span></label>
+              {% endfor %}
+            </div>
+            <span class="whint">These are plain-language summaries. Replace them with your real licensing terms before launch.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 4: Publish -->
+      <section class="panel" data-step="4" aria-label="Publish" hidden>
+        <div class="col">
+          <div class="wlabel sec-title">Review your listing</div>
+          <dl class="review">
+            <div><dt>Title</dt><dd data-review="title"></dd></div>
+            <div><dt>Category</dt><dd data-review="category"></dd></div>
+            <div><dt>Tags</dt><dd data-review="tags"></dd></div>
+            <div><dt>Price</dt><dd data-review="price"></dd></div>
+            <div><dt>License</dt><dd data-review="license"></dd></div>
+            <div><dt>Download file</dt><dd data-review="file"></dd></div>
+            <div><dt>Preview audio</dt><dd data-review="preview"></dd></div>
+          </dl>
+        </div>
+        <div class="col col-side">
+          <div class="review-cover" data-review-cover><span>No cover image</span></div>
+          <p class="whint">Your listing goes live as soon as you publish. You can remove it any time from your dashboard, and people who already bought it keep their download.</p>
+        </div>
+      </section>
+
+      <div class="wizard-foot">
+        <button class="btn btn-ghost btn-lg" type="button" data-prev hidden>Back</button>
+        <button class="btn btn-lg" type="button" data-next hidden>Next {{ icon('arrow-right', 18) }}</button>
+        <button class="btn btn-lg" type="submit" data-publish>Publish listing</button>
+      </div>
+    </form>
+  </div>
+
+  <aside class="studio-side" aria-label="Listing help">
+    <details class="tips" open>
+      <summary>{{ icon('sparkle', 28) }}<span>Tips for a great listing</span>{{ icon('chevron-right', 18) }}</summary>
+      <ul class="checks">
+        {% for tip in ('Use a clear, high quality cover image', 'Write a detailed description', 'Add relevant tags', 'Set a fair price', 'Choose the right license') %}
+        <li><span class="tick">{{ icon('check', 12) }}</span>{{ tip }}</li>
+        {% endfor %}
+      </ul>
+    </details>
+
+    <section class="types">
+      <h2>Listing types</h2>
+      <ul>
+        {% for key, label, desc, ic in types %}
+        <li><button class="type-row" type="button" data-pick-category="{{ key }}">
+          <span class="type-ic">{{ icon(ic, 22) }}</span>
+          <span class="type-text"><strong>{{ label }}</strong><small>{{ desc }}</small></span>
+          {{ icon('chevron-right', 18) }}
+        </button></li>
+        {% endfor %}
+      </ul>
+    </section>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/sell.js') }}" defer></script>{% endblock %}

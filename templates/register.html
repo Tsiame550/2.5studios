@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Create account · 2.5 Studios{% endblock %}
+{% block header_class %} has-border{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% macro err(name) %}{% if errors.get(name) %}<span class="field-error">{{ errors[name] }}</span>{% endif %}{% endmacro %}
+{% block content %}
+<section class="auth-card">
+  <p class="eyebrow">Join 2.5 Studios</p>
+  <h1>Create your account</h1>
+  <p class="auth-sub">Pick your side first. Listeners and creators each get their own space.</p>
+
+  <form class="form auth-form" method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% set picked = form.get('role', '') %}{% include "_role_picker.html" %}
+    {{ err('role') }}
+    <label class="field">Username
+      <input class="input" name="username" autocomplete="username" placeholder="Choose a username" required value="{{ form.get('username', '') }}">
+      {{ err('username') }}
+    </label>
+    <label class="field">Email
+      <input class="input" type="email" name="email" autocomplete="email" placeholder="you@example.com" required value="{{ form.get('email', '') }}">
+      {{ err('email') }}
+    </label>
+    <label class="field">Password
+      <span class="pw">
+        <input class="input" type="password" name="password" autocomplete="new-password" placeholder="At least 8 characters" required>
+        {% include "_password_toggle.html" %}
+      </span>
+      {{ err('password') }}
+    </label>
+    <button class="btn btn-block" type="submit">Create account</button>
+  </form>
+
+  {% set role_link = true %}{% include "_google_button.html" %}
+  <p class="auth-switch">Already have an account? <a href="{{ url_for('login') }}">Sign in</a></p>
+</section>
+{% endblock %}

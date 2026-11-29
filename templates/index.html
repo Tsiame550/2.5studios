@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% from "_ad.html" import ad_slot %}
+{% block title %}2.5 Studios{% endblock %}
+{% block body_class %}landing{% endblock %}
+{% block art %}<div class="landing-art" role="img" aria-label="A floating vinyl record above a sculpted sound wave"></div>{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Beats, sample packs <br>and music tools.</h1>
+  <p class="hero-sub">Create. Produce. Build your sound.</p>
+  <a class="btn btn-lg" href="{{ home_url if g.user else url_for('register') }}">{{ 'Open my Studio' if is_creator else 'Discover' }}
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </a>
+  {{ ad_slot(ad_for("landing_feature"), "card") }}
+</section>
+{% endblock %}

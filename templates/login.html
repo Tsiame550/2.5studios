@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Sign in · 2.5 Studios{% endblock %}
+{% block header_class %} has-border{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block content %}
+<section class="auth-card">
+  <p class="eyebrow">Welcome back</p>
+  <h1>Sign in</h1>
+  <p class="auth-sub">Listeners go to Discover, creators to their Studio.</p>
+
+  <form class="form auth-form" method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    <label class="field">Username or email
+      <input class="input" name="identifier" autocomplete="username" placeholder="Username or you@example.com" required value="{{ form.get('identifier', '') }}">
+    </label>
+    <label class="field">Password
+      <span class="pw">
+        <input class="input" type="password" name="password" autocomplete="current-password" placeholder="Your password" required>
+        {% include "_password_toggle.html" %}
+      </span>
+    </label>
+    <button class="btn btn-block" type="submit">Sign in</button>
+  </form>
+
+  {% include "_google_button.html" %}
+  <p class="auth-switch">New here? <a href="{{ url_for('register') }}">Create an account</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends "admin/base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block heading %}Dashboard{% endblock %}
+{% block sub %}Platform summary · last 30 days against the 30 before · UTC days{% endblock %}
+{% block content %}
+
+<section class="strip" aria-label="Key figures for the last 30 days">
+  {% for m in metrics %}
+  <div class="metric">
+    <div class="m-label">{{ m.label }}</div>
+    <div class="m-value num">{{ m.value }}</div>
+    <div class="m-delta {{ m.delta.tone }}">{{ m.delta.text }}</div>
+    {{ m.spark }}
+  </div>
+  {% endfor %}
+</section>
+
+<div class="cols cols-a">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Revenue &amp; plays</h2>
+      <div class="tabs" role="tablist" data-tabs aria-label="Chart">
+        <button class="tab" type="button" role="tab" id="tab-rev" aria-controls="pane-rev" aria-selected="true">Revenue</button>
+        <button class="tab" type="button" role="tab" id="tab-plays" aria-controls="pane-plays" aria-selected="false" tabindex="-1">Plays</button>
+      </div>
+    </div>
+    <div class="panel-body">
+      {% for key, pane, noun in (("rev", chart.revenue, "revenue"), ("plays", chart.plays, "plays")) %}
+      <div id="pane-{{ key }}" role="tabpanel" aria-labelledby="tab-{{ key }}"{% if not loop.first %} hidden{% endif %}>
+        {{ pane.svg }}
+        <div class="xlabels">{% for l in chart.labels %}<span>{{ l }}</span>{% endfor %}</div>
+        <p class="chart-foot muted">{% if pane.peak %}Peak {{ noun }}: <strong>{{ pane.peak.value }}</strong> on {{ pane.peak.day }}{% else %}No {{ noun }} in this period.{% endif %}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Revenue by category</h2><span class="muted">30 days</span></div>
+    <div class="panel-body">
+      {% if breakdown.parts %}
+      <div class="donut-wrap">
+        <div class="donut">{{ breakdown.svg }}<div class="donut-center"><strong class="num">{{ compact_money(breakdown.total) }}</strong><span class="muted">revenue</span></div></div>
+        <ul class="legend">
+          {% for p in breakdown.parts %}
+          <li><i class="sw sw-{{ loop.index0 }}"></i><span class="grow ellip">{{ p.label }}</span><span class="num">{{ p.amount }}</span><span class="num muted pct">{{ p.pct }}%</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% else %}<p class="muted empty-note">No paid sales in the last 30 days.</p>{% endif %}
+    </div>
+  </section>
+</div>
+
+<div class="cols cols-b">
+  <section class="panel">
+    <div class="panel-head"><h2>Top listings</h2><span class="muted">All time</span></div>
+    <div class="table-wrap">
+      <table class="data">
+        <thead><tr><th>Listing</th><th>Type</th><th class="r">Price</th><th class="r">Sales</th><th class="r">Plays</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for p in listings %}
+          <tr>
+            <td><span class="ellip cell-main">{{ p.title }}</span><span class="cell-sub muted">by {{ p.creator }}</span></td>
+            <td>{{ category_names.get(p.category, p.category) }}</td>
+            <td class="r num">{{ money(p.price_cents) if p.price_cents else 'Free' }}</td>
+            <td class="r num">{{ '{:,}'.format(p.sales) }}</td>
+            <td class="r num">{{ '{:,}'.format(p.plays) }}</td>
+            <td>{% if p.active %}Live{% else %}<span class="muted">Hidden</span>{% endif %}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="empty">No listings yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Recent orders</h2></div>
+    {% if orders %}
+    <ul class="rows">
+      {% for o in orders %}
+      <li>
+        <span class="avatar sm" aria-hidden="true">{{ initials(o.buyer) }}</span>
+        <span class="grow"><span class="ellip cell-main">{{ o.title }}</span><span class="cell-sub muted"><span class="mono">#{{ '%04d'|format(o.id) }}</span> · {{ o.buyer }} · {{ rel_time(o.created_at) }}</span></span>
+        <span class="num amount">{{ money(o.price_cents) }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted empty-note">No orders yet.</p>{% endif %}
+  </section>
+</div>
+
+<div class="cols cols-b">
+  <section class="panel">
+    <div class="panel-head"><h2>Recent admin activity</h2>{% if can('audit.view') %}<a class="head-link" href="{{ url_for('admin.audit_log') }}">Open audit log →</a>{% endif %}</div>
+    {% if not can('audit.view') %}
+      <p class="muted empty-note">Activity is visible to owners.</p>
+    {% elif recent %}
+    <ul class="rows">
+      {% for r in recent %}
+      <li><span class="mono muted nowrap">{{ r.at[5:16] }}</span><span class="grow ellip"><strong>{{ r.actor_name }}</strong> <span class="mono">{{ r.action }}</span>{% if r.target_type %} <span class="muted">{{ r.target_type }} {{ r.target_id }}</span>{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="muted empty-note">Nothing recorded yet.</p>{% endif %}
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Platform</h2><span class="muted">All time</span></div>
+    <dl class="facts">
+      <dt>Accounts</dt><dd class="num">{{ '{:,}'.format(totals.users) }}</dd>
+      <dt>Creators</dt><dd class="num">{{ '{:,}'.format(totals.creators) }}</dd>
+      <dt>Live listings</dt><dd class="num">{{ '{:,}'.format(totals.listings) }}</dd>
+      <dt>Sales</dt><dd class="num">{{ '{:,}'.format(totals.sales) }}</dd>
+      <dt>Revenue</dt><dd class="num">{{ money(totals.revenue) }}</dd>
+    </dl>
+  </section>
+</div>
+{% endblock %}

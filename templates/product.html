@@ -1,0 +1,55 @@
+{% extends "shell.html" %}{% set no_dock = True %}{% from "_player.html" import inline %}{% from "_license.html" import summary, full %}{% from "_social.html" import follow_btn, share_btn %}
+{% block title %}{{ p.title }} · 2.5 Studios{% endblock %}
+{% block meta %}
+  <meta property="og:site_name" content="2.5 Studios">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ p.title }} by {{ p.seller }}">
+  <meta property="og:description" content="{{ (p.description or 'Preview it on 2.5 Studios.')[:200] }}">
+  <meta property="og:url" content="{{ url_for('product', pid=p.id, _external=True) }}">
+  {% if p.cover and not p.cover.endswith('.svg') %}<meta property="og:image" content="{{ request.url_root.rstrip('/') ~ cover_src(p) }}">{% endif %}
+  <meta name="twitter:card" content="{{ 'summary_large_image' if p.cover and not p.cover.endswith('.svg') else 'summary' }}">
+{% endblock %}
+{% block content %}
+<section class="page product">
+  <div class="product-media" style="background-image: {% if p.cover %}url('{{ url_for('media', kind='covers', filename=p.cover) }}'){% else %}{{ p.id|cover_bg }}{% endif %}">
+  </div>
+
+  <div class="product-info">
+    <h1>{{ p.title }}</h1>
+    <p class="by">by <a class="by-link" href="{{ url_for('creator', username=p.seller) }}">{{ p.seller }}</a></p>
+    <div class="product-social">
+      {{ follow_btn(p.seller, p.seller|lower in following_names) }}
+      {{ share_btn(url_for('product', pid=p.id, _external=True), p.title ~ ' by ' ~ p.seller, 'Listen to ' ~ p.title ~ ' by ' ~ p.seller ~ ' on 2.5 Studios') }}
+    </div>
+    <ul class="chips">
+      <li>{{ CATEGORIES[p.category] }}</li>
+      {% if p.genre %}<li>{{ p.genre }}</li>{% endif %}
+      {% if p.bpm %}<li>{{ p.bpm }} BPM</li>{% endif %}
+      {% if p.musical_key %}<li>{{ p.musical_key }}</li>{% endif %}
+      </ul>
+    {% if p.description %}<p class="description">{{ p.description }}</p>{% endif %}
+    {% if p.preview %}
+    {{ inline(p, url_for('media', kind='previews', filename=p.preview), p.id|wave_peaks, p.id in fav_ids) }}
+    {% else %}<p class="muted">The seller hasn't added a preview for this listing.</p>{% endif %}
+
+    {{ summary(p) }}
+
+    <p class="price">{{ p.price_cents|price }}</p>
+    {% if is_seller %}
+      <p class="muted">This is your listing.</p>
+      <a class="btn" href="{{ url_for('download', pid=p.id) }}">Download your file</a>
+    {% elif owned %}
+      <a class="btn" href="{{ url_for('download', pid=p.id) }}">Download {{ p.file_name }}</a>
+    {% elif is_creator %}
+      <p class="muted">You're signed in as a creator, so you can preview but not buy. Use a listener account to shop.</p>
+    {% else %}
+      <form method="post" action="{{ url_for('buy', pid=p.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-lg" type="submit">{{ 'Get for free' if not p.price_cents else 'Buy now' }}</button>
+      </form>
+      <p class="muted small">Checkout is simulated in this build. No payment is taken.</p>
+    {% endif %}
+    {{ full(p) }}
+  </div>
+</section>
+{% endblock %}

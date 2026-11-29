@@ -1,0 +1,36 @@
+{# Licence blocks. summary(p): the short version for listings. full(p): the complete terms for the product page. #}
+{% macro summary(p) -%}
+{% set L = license_info(p) %}
+<ul class="lic" aria-label="Licence summary">
+  <li class="lic-chip lic-{{ L.key }}" title="{{ L.name }}">{{ L.short }}</li>
+  <li class="lic-chip{{ ' is-exclusive' if L.exclusive }}" title="{{ L.exclusive_note }}">{{ L.exclusive_label }}</li>
+  <li class="lic-chip lic-fmt" title="Files included">{{ L.formats|join(', ') }}</li>
+</ul>
+<p class="lic-line">{{ L.summary }}</p>
+{%- endmacro %}
+
+{% macro full(p) -%}
+{% set L = license_info(p) %}
+<section class="terms" aria-labelledby="terms-h">
+  <h2 id="terms-h">Licence terms</h2>
+  <p class="terms-head">
+    <span class="lic-chip lic-{{ L.key }}">{{ L.name }}</span>
+    <span class="lic-chip{{ ' is-exclusive' if L.exclusive }}">{{ L.exclusive_label }}</span>
+  </p>
+  <p class="terms-note">{{ L.exclusive_note }}</p>
+
+  <h3>Permitted use</h3>
+  <dl class="terms-list">
+    {% for label, value in L.terms %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+    <div><dt>Credit</dt><dd>Credit the producer: &ldquo;Prod. by {{ p.seller }}&rdquo;</dd></div>
+  </dl>
+
+  <h3>Files included</h3>
+  <ul class="terms-files">{% for f in L.formats %}<li>{{ f }}</li>{% endfor %}</ul>
+
+  <h3>Not allowed</h3>
+  <ul class="terms-no">{% for line in L.not_allowed %}<li>{{ line }}</li>{% endfor %}</ul>
+
+  <p class="terms-foot">Plain-language summary. See the <a href="{{ url_for('page', slug='terms') }}">Terms</a> for the full legal wording.</p>
+</section>
+{%- endmacro %}

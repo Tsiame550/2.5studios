@@ -1,0 +1,59 @@
+{% extends "shell.html" %}
+{% block title %}Settings · 2.5 Studios{% endblock %}
+{% block tab %}Settings{% endblock %}
+{% block content %}
+<section class="page page-narrow">
+  <header class="intro">
+    <p class="eyebrow">Settings</p>
+    <h1>Your account.</h1>
+  </header>
+  <dl class="facts">
+    <div><dt>Username</dt><dd>{{ g.user.username }}</dd></div>
+    <div><dt>Email</dt><dd>{{ g.user.email }}</dd></div>
+    {% if joined %}<div><dt>Member since</dt><dd>{{ joined }}</dd></div>{% endif %}
+  </dl>
+  {% set av = avatar_url(me.avatar) %}
+  <section class="avatar-form" aria-labelledby="avatar-title">
+    <span class="profile-avatar avatar-preview" aria-hidden="true">{% if av %}<img src="{{ av }}" alt="">{% else %}{{ g.user.username[:1]|upper }}{% endif %}</span>
+    <div class="avatar-controls">
+      <h2 class="shelf-title" id="avatar-title">Profile picture</h2>
+      <p class="muted small">Shown next to your name on your tracks and on your profile page. Any common image (PNG, JPG, WebP&hellip;), at least 100&times;100 px, up to 5 MB. It's cropped to a circle.</p>
+      <form method="post" action="{{ url_for('save_avatar_route') }}" enctype="multipart/form-data">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="file" name="avatar" accept="image/*" aria-label="Choose a profile picture" required>
+        <button class="btn" type="submit">{% if av %}Replace picture{% else %}Upload picture{% endif %}</button>
+      </form>
+      {% if av %}
+      <form method="post" action="{{ url_for('save_avatar_route') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="remove" value="1">
+        <button class="btn btn-outline" type="submit">Remove picture</button>
+      </form>
+      {% endif %}
+    </div>
+  </section>
+  <p class="muted small">Changing your email, password and payout details isn't built yet.</p>
+  {% if is_creator %}
+  <form class="profile-form" method="post" action="{{ url_for('save_profile') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2 class="shelf-title">Public profile</h2>
+    <p class="muted small">This is what people see at <a href="{{ url_for('creator', username=g.user.username) }}">your profile page</a>.</p>
+    <label class="field"><span>Bio</span>
+      <textarea name="bio" rows="3" maxlength="{{ BIO_MAX }}" placeholder="Tell people what you make.">{{ me.bio }}</textarea></label>
+    <label class="field"><span>Website</span>
+      <input type="text" name="website" value="{{ me.website }}" placeholder="yoursite.com" autocomplete="url"></label>
+    <label class="field"><span>Instagram</span>
+      <input type="text" name="instagram" value="{{ me.instagram }}" placeholder="@handle or instagram.com/handle"></label>
+    <label class="field"><span>YouTube</span>
+      <input type="text" name="youtube" value="{{ me.youtube }}" placeholder="@channel or youtube.com/@channel"></label>
+    <label class="field"><span>TikTok</span>
+      <input type="text" name="tiktok" value="{{ me.tiktok }}" placeholder="@handle or tiktok.com/@handle"></label>
+    <button class="btn" type="submit">Save profile</button>
+  </form>
+  {% endif %}
+  <form method="post" action="{{ url_for('logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline" type="submit">Sign out</button>
+  </form>
+</section>
+{% endblock %}

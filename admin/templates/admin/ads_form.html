@@ -1,0 +1,128 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ 'Edit ad' if ad else 'New ad' }}{% endblock %}
+{% block heading %}{{ 'Edit ad' if ad else 'New ad' }}{% endblock %}
+{% block sub %}{% if ad %}Saved changes go live straight away if the ad is published.{% else %}New ads start as drafts. Nothing is shown to visitors until you publish.{% endif %}{% endblock %}
+{% block content %}
+<div class="cols cols-form">
+<form method="post" enctype="multipart/form-data" class="card form-card" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if errors %}
+  <div class="form-errors" role="alert"><strong>Fix {{ 'this' if errors|length == 1 else 'these' }} first:</strong>
+    <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+  {% endif %}
+
+  <label class="field"><strong>Placement</strong>
+    <select name="placement" required>
+      <option value="">Choose where it appears…</option>
+      {% for key, p in placements.items() %}<option value="{{ key }}"{% if form.placement == key %} selected{% endif %}>{{ p.label }}</option>{% endfor %}
+    </select>
+    <span class="muted">{% for key, p in placements.items() %}{{ p.label }}: {{ p.size }}{% if not loop.last %} · {% endif %}{% endfor %}</span>
+  </label>
+
+  <label class="field"><strong>Name</strong>
+    <input type="text" name="name" value="{{ form.name or '' }}" maxlength="80" required>
+    <span class="muted">Only you see this. Use something you'll recognise, like "Summer sample sale".</span>
+  </label>
+
+  <label class="field"><strong>{{ 'Replace file' if ad else 'Image or video' }}</strong>
+    <input type="file" name="media"{% if not ad %} required{% endif %} accept="image/jpeg,image/png,image/webp,video/mp4,video/webm">
+    <span class="muted">JPG, PNG or WebP up to 5 MB · MP4 or WebM up to 30 MB. Videos play muted and on a loop, so keep them short.</span>
+  </label>
+
+  <label class="field"><strong>Video poster</strong> <span class="muted">(optional, videos only)</span>
+    <input type="file" name="poster" accept="image/jpeg,image/png,image/webp">
+    <span class="muted">Shown while the video loads and to people who have reduced motion turned on.</span>
+  </label>
+
+  <label class="field"><strong>Description</strong>
+    <input type="text" name="alt_text" value="{{ form.alt_text or '' }}" maxlength="140">
+    <span class="muted">Describes the picture for screen readers. Required for images.</span>
+  </label>
+
+  <div class="form-split">
+    <label class="field"><strong>Headline</strong>
+      <input type="text" name="headline" value="{{ form.headline or '' }}" maxlength="70">
+    </label>
+    <label class="field"><strong>Button text</strong>
+      <input type="text" name="cta_label" value="{{ form.cta_label or '' }}" maxlength="24" placeholder="Shop now">
+    </label>
+  </div>
+  <label class="field"><strong>Supporting line</strong>
+    <input type="text" name="body" value="{{ form.body or '' }}" maxlength="140">
+  </label>
+  {% set lt = form.link_type or ('custom' if form.link_url else 'none') %}
+  <fieldset class="field link-picker" data-link-picker>
+    <legend><strong>When someone clicks</strong></legend>
+    <div class="radio-row">
+      <label class="check"><input type="radio" name="link_type" value="none"{% if lt == 'none' %} checked{% endif %}> Nothing</label>
+      <label class="check"><input type="radio" name="link_type" value="creator"{% if lt == 'creator' %} checked{% endif %}> A creator's profile</label>
+      <label class="check"><input type="radio" name="link_type" value="product"{% if lt == 'product' %} checked{% endif %}> A listing (preview page)</label>
+      <label class="check"><input type="radio" name="link_type" value="custom"{% if lt == 'custom' %} checked{% endif %}> Other address</label>
+    </div>
+    <div class="link-opt" data-link-for="creator"{% if lt != 'creator' %} hidden{% endif %}>
+      <select name="link_creator_id" aria-label="Creator">
+        <option value="">Choose a creator…</option>
+        {% for c in creators %}<option value="{{ c.id }}"{% if form.link_creator_id|string == c.id|string %} selected{% endif %}>{{ c.username }} · {{ c.listings }} listing{{ '' if c.listings == 1 else 's' }}</option>{% endfor %}
+      </select>
+      <span class="muted">Sorted by most listings. Opens their public profile and previews.</span>
+    </div>
+    <div class="link-opt" data-link-for="product"{% if lt != 'product' %} hidden{% endif %}>
+      <select name="link_product_id" aria-label="Listing">
+        <option value="">Choose a listing…</option>
+        {% for grp in product_groups %}
+        <optgroup label="{{ grp.creator.username }} · {{ grp.creator.listings }} listing{{ '' if grp.creator.listings == 1 else 's' }}">
+          {% for p in grp.products %}<option value="{{ p.id }}"{% if form.link_product_id|string == p.id|string %} selected{% endif %}>{{ p.title }}</option>{% endfor %}
+        </optgroup>
+        {% endfor %}
+      </select>
+      <span class="muted">Opens the listing page, where visitors can play the preview. Creators with the most listings come first.</span>
+    </div>
+    <div class="link-opt" data-link-for="custom"{% if lt != 'custom' %} hidden{% endif %}>
+      <input type="text" name="link_url" value="{{ form.link_url if lt == 'custom' else '' }}" maxlength="500" placeholder="https://example.com/offer" aria-label="Address">
+      <span class="muted">Start with https://, or use / for a page on this site.</span>
+    </div>
+  </fieldset>
+
+  <div class="form-split">
+    <label class="field"><strong>Start date</strong><input type="date" name="starts_at" value="{{ form.starts_at or '' }}"></label>
+    <label class="field"><strong>End date</strong><input type="date" name="ends_at" value="{{ form.ends_at or '' }}"></label>
+  </div>
+  <p class="muted">Dates are optional and use UTC. Leave both empty to run until you pause it.</p>
+
+  <div class="form-actions">
+    <button class="btn btn-primary" type="submit">{{ 'Save changes' if ad else 'Save as draft' }}</button>
+    <a class="btn" href="{{ url_for('admin.ads') }}">Cancel</a>
+  </div>
+</form>
+
+{% if ad %}
+<aside class="card side-card">
+  <h2>Current file</h2>
+  <div class="preview">
+    {% if ad.kind == 'video' %}
+    <video src="{{ url_for('media', kind='ads', filename=ad.media) }}"{% if ad.poster %} poster="{{ url_for('media', kind='ads', filename=ad.poster) }}"{% endif %} controls muted loop playsinline preload="metadata"></video>
+    {% else %}<img src="{{ url_for('media', kind='ads', filename=ad.media) }}" alt="">{% endif %}
+  </div>
+  <dl class="facts">
+    <dt>Type</dt><dd>{{ ad.kind|capitalize }}</dd>
+    <dt>Views</dt><dd>{{ '{:,}'.format(ad.views) }}</dd>
+    <dt>Clicks</dt><dd>{{ '{:,}'.format(ad.clicks) }}</dd>
+  </dl>
+  {% if can('ads.publish') %}
+  <div class="side-actions">
+    <form class="inline" method="post" action="{{ url_for('admin.ads_status', ad_id=ad.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if ad.status == 'live' %}<input type="hidden" name="status" value="paused"><button class="btn" type="submit">Pause</button>
+      {% else %}<input type="hidden" name="status" value="live"><button class="btn btn-go" type="submit">Publish</button>{% endif %}
+    </form>
+    <form class="inline" method="post" action="{{ url_for('admin.ads_delete', ad_id=ad.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-danger" type="submit">Delete…</button>
+    </form>
+  </div>
+  <p class="muted">Deleting asks for your password and removes the file for good.</p>
+  {% endif %}
+</aside>
+{% endif %}
+</div>
+{% endblock %}

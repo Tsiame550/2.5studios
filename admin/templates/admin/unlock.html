@@ -1,0 +1,19 @@
+{% extends "admin/base.html" %}
+{% block title %}{{ 'Unlock' if purpose == 'unlock' else 'Confirm' }}{% endblock %}
+{% block body %}
+<main class="gate">
+  <form class="card gate-card" method="post" action="{{ url_for('admin.unlock' if purpose == 'unlock' else 'admin.confirm') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ next }}">
+    <div class="brand gate-brand"><span class="brand-mark">2.5</span> Admin</div>
+    <h1>{{ 'Unlock the console' if purpose == 'unlock' else 'Confirm your password' }}</h1>
+    <p class="muted">{% if purpose == 'unlock' %}Enter your password to open the console.{% else %}This action needs a fresh password check.{% endif %}</p>
+    {% if error %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+    <label class="field">Password
+      <input type="password" name="password" autocomplete="current-password" required autofocus>
+    </label>
+    <button class="btn btn-primary" type="submit">{{ 'Unlock' if purpose == 'unlock' else 'Confirm' }}</button>
+    <p class="muted small"><a href="{{ url_for('index') }}">Back to the site</a></p>
+  </form>
+</main>
+{% endblock %}

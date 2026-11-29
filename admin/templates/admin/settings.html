@@ -1,0 +1,22 @@
+{% extends "admin/base.html" %}
+{% block title %}Settings{% endblock %}
+{% block heading %}Settings{% endblock %}
+{% block sub %}Saving asks for your password if you have not confirmed it in the last 5 minutes{% endblock %}
+{% block content %}
+<form method="post" class="card form-card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% for key, s in registry.items() %}
+  <div class="setting">
+    {% if s.kind == 'bool' %}
+      <label class="check"><input type="checkbox" name="{{ key }}" value="on"{% if values[key] %} checked{% endif %}> <span><strong>{{ s.label }}</strong><br><span class="muted">{{ s.help }}</span></span></label>
+    {% else %}
+      <label class="field"><strong>{{ s.label }}</strong>
+        <input type="{{ 'number' if s.kind == 'int' else 'text' }}" name="{{ key }}" value="{{ values[key] }}"{% if s.kind == 'text' %} maxlength="{{ s.max_len }}"{% endif %}>
+        <span class="muted">{{ s.help }}</span></label>
+    {% endif %}
+    <code class="mono key">{{ key }}</code>
+  </div>
+  {% endfor %}
+  <div class="form-actions"><button class="btn btn-primary" type="submit">Save changes</button></div>
+</form>
+{% endblock %}

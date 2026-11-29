@@ -1,0 +1,42 @@
+{% extends "shell.html" %}
+{% block title %}Profile · 2.5 Studios{% endblock %}
+{% block content %}
+<section class="page page-narrow">
+  <header class="profile-head">
+    <span class="profile-avatar" aria-hidden="true">{{ g.user.username[:1]|upper }}</span>
+    <div>
+      <h1>{{ g.user.username }}</h1>
+      <span class="profile-role">{{ role_label }}</span>
+    </div>
+  </header>
+
+  <dl class="facts">
+    <div><dt>Email</dt><dd>{{ g.user.email }}</dd></div>
+    {% if joined %}<div><dt>Member since</dt><dd>{{ joined }}</dd></div>{% endif %}
+    {% if is_creator %}
+    <div><dt>Live listings</dt><dd>{{ stats.listings }}</dd></div>
+    <div><dt>Total sales</dt><dd>{{ stats.sales }}</dd></div>
+    <div><dt>Total earned</dt><dd>{{ stats.earned|price if stats.earned else '$0.00' }}</dd></div>
+    {% else %}
+    <div><dt>Items in library</dt><dd>{{ stats.owned }}</dd></div>
+    <div><dt>Orders</dt><dd>{{ stats.orders }}</dd></div>
+    {% endif %}
+  </dl>
+
+  <div class="profile-actions">
+    {% if is_creator %}
+    <a class="btn" href="{{ url_for('dashboard') }}">Open dashboard</a>
+    <a class="btn btn-outline" href="{{ url_for('sell') }}">Upload a listing</a>
+    {% else %}
+    <a class="btn" href="{{ url_for('library') }}">Open library</a>
+    <a class="btn btn-outline" href="{{ url_for('orders') }}">View orders</a>
+    {% endif %}
+    <a class="btn btn-outline" href="{{ url_for('settings') }}">Settings</a>
+  </div>
+
+  <form method="post" action="{{ url_for('logout') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button class="btn btn-outline btn-sm" type="submit">Sign out</button>
+  </form>
+</section>
+{% endblock %}

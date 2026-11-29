@@ -1,0 +1,241 @@
+{% from "_dash_icons.html" import dicon %}{% from "_logo.html" import logo_mark %}
+{% set cat_pill = {'beat': 'beat', 'song': 'song', 'sample_pack': 'pack', 'tool': 'tool'} %}
+{% macro chart(c, area_id) %}
+<svg class="cd-chart" viewBox="0 0 {{ c.w }} {{ c.h }}" role="img" aria-label="Chart">
+  {% for t in c.ticks %}
+  <line class="g" x1="{{ c.left }}" x2="{{ c.w - c.right }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+  <text class="t" x="{{ c.left - 10 }}" y="{{ t.y + 3.5 }}" text-anchor="end">{{ t.label }}</text>
+  {% endfor %}
+  <path class="area" d="{{ c.area }}"/>
+  <path class="line" d="{{ c.line }}"/>
+  {% for m in c.marks %}
+  {% if m.label %}<line class="v" x1="{{ m.x }}" x2="{{ m.x }}" y1="{{ m.y }}" y2="{{ c.base }}"/>{% endif %}
+  <circle class="dot" cx="{{ m.x }}" cy="{{ m.y }}" r="3"/>
+  {% if m.label %}<text class="t" x="{{ m.x }}" y="{{ c.h - 6 }}" text-anchor="middle">{{ m.label }}</text>{% endif %}
+  {% endfor %}
+</svg>
+{% endmacro %}
+{% macro delta(d) %}
+<p class="cd-delta is-{{ d.dir }}">{% if d.dir == 'up' %}{{ dicon('arrow-up', 13) }}{% elif d.dir == 'down' %}{{ dicon('arrow-down', 13) }}{% endif %}{{ d.label }}</p>
+<p class="cd-vs">vs. previous {{ days }} days</p>
+{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard · 2.5 Studios</title>
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css', v='3') }}">
+</head>
+<body class="cd">
+  <a class="cd-skip" href="#cd-main">Skip to content</a>
+  <div class="cd-app">
+    <aside class="cd-side" id="cd-side">
+      <button class="cd-close" type="button" data-nav-close aria-label="Close menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <a class="cd-logo" href="{{ url_for('dashboard') }}" title="Creator Studio" aria-label="2.45 Studios, Creator Studio">{{ logo_mark(32) }}</a>
+      <nav class="cd-nav" aria-label="Creator">
+        <a class="cd-link is-active" href="{{ url_for('dashboard') }}" aria-current="page">{{ dicon('bars') }}<span>Dashboard</span></a>
+        <a class="cd-link" href="#products">{{ dicon('box') }}<span>My Products</span></a>
+        <a class="cd-link" href="#analytics">{{ dicon('trend') }}<span>Analytics</span></a>
+        <a class="cd-link" href="#earnings">{{ dicon('wallet') }}<span>Earnings</span></a>
+        <span class="cd-link is-soon" aria-disabled="true" title="Coming soon">{{ dicon('users') }}<span>Audience</span><em>Soon</em></span>
+        <span class="cd-link is-soon" aria-disabled="true" title="Coming soon">{{ dicon('card') }}<span>Payouts</span><em>Soon</em></span>
+      </nav>
+      <nav class="cd-nav cd-nav-bottom" aria-label="Account and support">
+        <a class="cd-link" href="{{ url_for('profile') }}">{{ dicon('profile') }}<span>Profile</span></a>
+        <a class="cd-link" href="{{ url_for('settings') }}">{{ dicon('settings') }}<span>Settings</span></a>
+        <a class="cd-link" href="{{ url_for('page', slug='help') }}">{{ dicon('help') }}<span>Help</span></a>
+      </nav>
+    </aside>
+
+    <div class="cd-backdrop" data-nav-close hidden></div>
+
+    <div class="cd-main">
+      <div class="cd-mbar">
+        <button class="cd-burger" type="button" data-nav-open aria-label="Open menu" aria-controls="cd-side" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+        <a class="cd-mlogo" href="{{ url_for('dashboard') }}" aria-label="2.45 Studios, Creator Studio">{{ logo_mark(28) }}</a>
+      </div>
+      <header class="cd-top">
+        <label class="cd-search">{{ dicon('search', 17) }}
+          <input type="search" id="cd-search" placeholder="Search your products" aria-label="Search your products" autocomplete="off">
+        </label>
+        <a class="cd-upload" href="{{ url_for('sell') }}">{{ dicon('upload', 17) }}<span>Upload</span></a>
+        <a class="cd-icon-btn" href="{{ url_for('notifications') }}" aria-label="Notifications{{ ', ' ~ unread_count ~ ' unread' if unread_count }}">{{ dicon('bell', 22) }}{% if unread_count %}<i class="cd-dot"></i>{% endif %}</a>
+        <details class="cd-user">
+          <summary aria-label="Account menu"><span class="cd-avatar">{% set av = avatar_url(g.user.avatar) %}{% if av %}<img src="{{ av }}" alt="">{% else %}{{ g.user.username[:1]|upper }}{% endif %}</span>{{ dicon('down', 14) }}</summary>
+          <div class="cd-menu">
+            <p class="cd-menu-name">{{ g.user.username }}</p>
+            <a href="{{ url_for('profile') }}">Profile</a>
+            <a href="{{ url_for('sell') }}">Upload</a>
+            <a href="{{ url_for('discover') }}">Marketplace</a>
+            <a href="{{ url_for('settings') }}">Settings</a>
+            <form method="post" action="{{ url_for('logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit">Sign out</button>
+            </form>
+          </div>
+        </details>
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="cd-flashes" role="status">{% for category, message in messages %}<p class="cd-flash is-{{ category }}">{{ message }}</p>{% endfor %}</div>
+        {% endif %}
+      {% endwith %}
+
+      <main class="cd-content" id="cd-main">
+        <div class="cd-tabrow">
+          <nav class="cd-tabs" aria-label="Product type">
+            {% for key, (label, _cats) in tabs.items() %}
+            <a class="{{ 'is-active' if key == tab }}" href="{{ url_for('dashboard', tab=key, range=days) }}"{{ ' aria-current=page' if key == tab }}>{{ label }}</a>
+            {% endfor %}
+          </nav>
+          <form class="cd-range" method="get" action="{{ url_for('dashboard') }}">
+            <input type="hidden" name="tab" value="{{ tab }}">
+            {{ dicon('calendar', 17) }}
+            <select name="range" aria-label="Date range" data-autosubmit>
+              {% for d in (7, 30, 90) %}<option value="{{ d }}" {{ 'selected' if d == days }}>Last {{ d }} days</option>{% endfor %}
+            </select>
+            {{ dicon('down', 14) }}
+            <noscript><button type="submit">Apply</button></noscript>
+          </form>
+        </div>
+
+        <section class="cd-kpis" id="earnings" aria-label="Key numbers">
+          <div class="cd-kpi">
+            <h2>Total Earnings <span class="cd-info" title="Sales of your listings in this period, before any fees.">{{ dicon('info', 14) }}</span></h2>
+            <p class="cd-num">{{ '${:,.2f}'.format(kpis.earnings.value / 100) }}</p>
+            {{ delta(kpis.earnings.delta) }}
+          </div>
+          <div class="cd-kpi">
+            <h2>Total Sales <span class="cd-info" title="Number of purchases of your listings in this period.">{{ dicon('info', 14) }}</span></h2>
+            <p class="cd-num">{{ '{:,}'.format(kpis.sales.value) }}</p>
+            {{ delta(kpis.sales.delta) }}
+          </div>
+          <div class="cd-kpi">
+            <h2>Listeners <span class="cd-info" title="People who played one of your previews. Counted once per browser session.">{{ dicon('info', 14) }}</span></h2>
+            <p class="cd-num">{{ '{:,}'.format(kpis.listeners.value) }}</p>
+            {{ delta(kpis.listeners.delta) }}
+          </div>
+          <div class="cd-kpi">
+            <h2>Product Views <span class="cd-info" title="Visits to your product pages. Counted once per browser session, and never your own.">{{ dicon('info', 14) }}</span></h2>
+            <p class="cd-num">{{ '{:,}'.format(kpis.views.value) }}</p>
+            {{ delta(kpis.views.delta) }}
+          </div>
+          <div class="cd-kpi cd-trend">
+            <h2>Earnings trend</h2>
+            <svg viewBox="0 0 {{ trend.w }} {{ trend.h }}" role="img" aria-label="Earnings trend over the last {{ days }} days">
+              <path class="area" d="{{ trend.area }}"/><path class="line" d="{{ trend.line }}"/>
+              <circle class="dot" cx="{{ trend.last[0] }}" cy="{{ trend.last[1] }}" r="3"/>
+            </svg>
+          </div>
+        </section>
+
+        <div class="cd-grid">
+          <div class="cd-col">
+            <section class="cd-card" id="products">
+              <header class="cd-card-head">
+                <h2>Your products</h2>
+                {% if product_count > 5 and not show_all %}<a class="cd-more" href="{{ url_for('dashboard', tab=tab, range=days, all=1) }}#products">View all {{ dicon('arrow-right', 14) }}</a>{% endif %}
+              </header>
+              {% if products %}
+              <div class="cd-table-wrap">
+                <table class="cd-table" id="cd-products">
+                  <thead><tr><th>Title</th><th>Type</th><th>Price</th><th>Sales</th><th>Status</th><th class="r">Actions</th></tr></thead>
+                  <tbody>
+                  {% for p in products %}
+                  <tr data-title="{{ p.title|lower }}">
+                    <td>
+                      <a class="cd-prod" href="{{ url_for('product', pid=p.id) }}">
+                        <span class="cd-thumb" style="background-image: {% if p.cover %}url('{{ url_for('media', kind='covers', filename=p.cover) }}'){% else %}{{ p.id|cover_bg }}{% endif %}"></span>
+                        <span><strong>{{ p.title }}</strong><small>{{ {'beat': 'Beat', 'song': 'Song', 'sample_pack': 'Sample Pack', 'tool': 'Music Tool'}[p.category] }}</small></span>
+                      </a>
+                    </td>
+                    <td><span class="cd-pill is-{{ cat_pill[p.category] }}">{{ {'beat': 'Beat', 'song': 'Song', 'sample_pack': 'Sample Pack', 'tool': 'Music Tool'}[p.category] }}</span></td>
+                    <td>{{ p.price_cents|price }}</td>
+                    <td>{{ p.sales }}</td>
+                    <td><span class="cd-status">Active</span></td>
+                    <td class="r">
+                      <details class="cd-row-menu">
+                        <summary aria-label="Actions for {{ p.title }}">{{ dicon('more', 18) }}</summary>
+                        <div class="cd-menu">
+                          <a href="{{ url_for('product', pid=p.id) }}">View listing</a>
+                          <form method="post" action="{{ url_for('remove', pid=p.id) }}" data-confirm="Remove &quot;{{ p.title }}&quot;? People who already bought it keep their download.">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit">Remove</button>
+                          </form>
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                  {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              <p class="cd-empty" id="cd-no-match" hidden>No products match your search.</p>
+              {% else %}
+              <div class="cd-empty">
+                <p>{{ 'You haven\'t listed anything here yet.' if product_count == 0 else '' }}</p>
+                <a class="cd-upload is-dark" href="{{ url_for('sell') }}">{{ dicon('upload', 17) }}<span>Create your first listing</span></a>
+              </div>
+              {% endif %}
+            </section>
+
+            <section class="cd-card" id="analytics">
+              <header class="cd-card-head">
+                <h2>Listeners <span class="cd-info" title="People who played one of your previews, per day.">{{ dicon('info', 14) }}</span></h2>
+                <span class="cd-chip">Last {{ days }} days</span>
+              </header>
+              {{ chart(listeners_chart) }}
+            </section>
+          </div>
+
+          <div class="cd-col">
+            <section class="cd-card">
+              <header class="cd-card-head"><h2>Earnings breakdown</h2><span class="cd-chip">Last {{ days }} days</span></header>
+              <div class="cd-donut-row">
+                <div class="cd-donut">
+                  <svg viewBox="0 0 160 160" role="img" aria-label="Earnings by category">
+                    <circle class="ring" cx="80" cy="80" r="60"/>
+                    {% for s in segments if s.cents %}
+                    <circle class="seg" cx="80" cy="80" r="60" stroke="{{ s.color }}" stroke-dasharray="{{ s.dash }}" stroke-dashoffset="{{ s.offset }}" transform="rotate(-90 80 80)"/>
+                    {% endfor %}
+                  </svg>
+                  <div class="cd-donut-mid"><strong>{{ total|price if total else '$0.00' }}</strong><span>Total earnings</span></div>
+                </div>
+                <ul class="cd-legend">
+                  {% for s in segments %}
+                  <li><i style="background: {{ s.color }}"></i><span>{{ s.label }}</span><b>{{ s.pct }}%</b><em>{{ s.cents|price if s.cents else '$0.00' }}</em></li>
+                  {% endfor %}
+                </ul>
+              </div>
+            </section>
+
+            <section class="cd-card">
+              <header class="cd-card-head"><h2>Recent activity</h2><a class="cd-more" href="{{ url_for('notifications') }}">View all {{ dicon('arrow-right', 14) }}</a></header>
+              {% if activity %}
+              <ul class="cd-activity">
+                {% for a in activity %}
+                <li>
+                  <span class="cd-act-icon">{{ dicon('cart' if a.kind == 'sale' else 'download', 20) }}</span>
+                  <div><strong>{{ a.title }}</strong><small>{{ a.sub }}</small></div>
+                  <div class="cd-act-meta">{% if a.amount is not none %}<b>+ {{ a.amount|price if a.amount else 'Free' }}</b>{% endif %}<small>{{ a.at|ago }}</small></div>
+                </li>
+                {% endfor %}
+              </ul>
+              {% else %}
+              <p class="cd-empty">Sales and downloads will show up here.</p>
+              {% endif %}
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="{{ url_for('static', filename='js/dashboard.js', v='3') }}" defer></script>
+</body>
+</html>

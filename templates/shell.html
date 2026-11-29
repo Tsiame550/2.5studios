@@ -1,0 +1,85 @@
+{% from "_icons.html" import icon %}{% from "_logo.html" import logo_mark %}{% from "_player.html" import dock %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}2.5 Studios{% endblock %}</title>
+  <meta name="description" content="Buy, sell and discover beats, sample packs and music tools.">
+  {% block meta %}{% endblock %}
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="has-shell" data-favs="{{ fav_ids|join(',') }}" data-logged-in="{{ 1 if g.user else 0 }}">
+  <a class="skip-link" href="#main">Skip to content</a>
+  {% set ep = request.endpoint %}
+  <div class="shell">
+    <aside class="sidebar">
+      <a class="side-logo" href="{{ url_for('index') }}" aria-label="2.45 Studios home">{{ logo_mark(38) }}</a>
+
+      {% if is_creator %}
+      <p class="side-world">Creator Studio</p>
+      <nav class="side-group side-top" aria-label="Studio">
+        <a class="side-link{{ ' is-active' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}">{{ icon('bars') }}<span>Dashboard</span></a>
+        <a class="side-link{{ ' is-active' if ep == 'sell' }}" href="{{ url_for('sell') }}" {{ 'aria-current=page' if ep == 'sell' }}>{{ icon('studio') }}<span>Upload</span></a>
+        <a class="side-link{{ ' is-active' if ep in ('discover', 'product') }}" href="{{ url_for('discover') }}">{{ icon('discover') }}<span>Marketplace</span></a>
+      </nav>
+      {% else %}
+      {% if is_listener %}<p class="side-world">Listener</p>{% endif %}
+      <nav class="side-group side-top" aria-label="Main">
+        <a class="side-link{{ ' is-active' if ep in ('discover', 'cart') }}" href="{{ url_for('discover') }}" {{ 'aria-current=page' if ep in ('discover', 'cart') }}>{{ icon('discover') }}<span>Discover</span></a>
+        {% if is_listener %}<a class="side-link{{ ' is-active' if ep == 'library' }}" href="{{ url_for('library') }}">{{ icon('library') }}<span>Library</span></a>{% endif %}
+      </nav>
+      {% endif %}
+
+      <nav class="side-group side-bottom" aria-label="Account and support">
+        <a class="side-link{{ ' is-active' if ep == 'profile' }}" href="{{ url_for('profile') if g.user else url_for('login') }}">
+          {% if g.user %}<span class="avatar" aria-hidden="true">{% set av = avatar_url(g.user.avatar) %}{% if av %}<img src="{{ av }}" alt="">{% else %}{{ g.user.username[:1]|upper }}{% endif %}</span>{% else %}{{ icon('profile') }}{% endif %}
+          <span>{{ 'Profile' if g.user else 'Sign in' }}</span>{{ icon('chevron-right', 16) }}
+        </a>
+        {% if g.user %}<a class="side-link{{ ' is-active' if ep == 'settings' }}" href="{{ url_for('settings') }}">{{ icon('settings') }}<span>Settings</span>{{ icon('chevron-right', 16) }}</a>{% endif %}
+        <a class="side-link{{ ' is-active' if ep == 'page' }}" href="{{ url_for('page', slug='help') }}">{{ icon('help') }}<span>Help</span>{{ icon('chevron-right', 16) }}</a>
+      </nav>
+    </aside>
+
+    <div class="stage">
+      <header class="topbar{% block topbar_class %}{% endblock %}">
+        {% block topbar_inner %}
+        <a class="topbar-logo" href="{{ url_for('index') }}" aria-label="2.45 Studios home">{{ logo_mark(34) }}</a>
+        <nav class="topbar-tabs" aria-label="Sections">
+          {% if is_creator %}
+          <a class="tab{{ ' is-active' if ep == 'dashboard' }}" href="{{ url_for('dashboard') }}">{{ icon('bars', 18) }}<span class="tab-label">Dashboard</span></a>
+          <a class="tab{{ ' is-active' if ep == 'sell' }}" href="{{ url_for('sell') }}">{{ icon('studio', 18) }}<span class="tab-label">Upload</span></a>
+          <a class="tab tab-discover{{ ' is-active' if ep in ('discover', 'product') }}" href="{{ url_for('discover') }}">{{ icon('discover', 18) }}<span class="tab-label">Marketplace</span></a>
+          <a class="tab{{ ' is-active' if ep == 'favorites' }}" href="{{ url_for('favorites') }}">{{ icon('heart', 18) }}<span class="tab-label">Favourites</span></a>
+          <a class="tab tab-icon{{ ' is-active' if ep == 'notifications' }}" href="{{ url_for('notifications') }}" aria-label="Notifications{{ ', ' ~ unread_count ~ ' unread' if unread_count }}">{{ icon('bell', 18) }}<span class="tab-label">Notifications</span>{% if unread_count %}<span class="tab-badge">{{ unread_count if unread_count < 100 else '99+' }}</span>{% endif %}</a>
+          {% else %}
+          <a class="tab tab-discover{{ ' is-active' if ep in ('discover', 'product') }}" href="{{ url_for('discover') }}"{{ ' aria-current=page' if ep in ('discover', 'product') }}>{{ icon('discover', 18) }}<span class="tab-label">Discover</span></a>
+          <a class="tab{{ ' is-active' if ep == 'library' }}" href="{{ url_for('library') }}"{{ ' aria-current=page' if ep == 'library' }}>{{ icon('library', 18) }}<span class="tab-label">Library</span></a>
+          <a class="tab{{ ' is-active' if ep == 'favorites' }}" href="{{ url_for('favorites') }}"{{ ' aria-current=page' if ep == 'favorites' }}>{{ icon('heart', 18) }}<span class="tab-label">Favourites</span></a>
+          <a class="tab{{ ' is-active' if ep == 'orders' }}" href="{{ url_for('orders') }}"{{ ' aria-current=page' if ep == 'orders' }}>{{ icon('orders', 18) }}<span class="tab-label">Orders</span></a>
+          <a class="tab tab-icon{{ ' is-active' if ep == 'cart' }}" data-cart-tab href="{{ url_for('cart') }}"{{ ' aria-current=page' if ep == 'cart' }} aria-label="Cart, {{ cart_count }} item{{ '' if cart_count == 1 else 's' }}">{{ icon('cart', 18) }}<span class="tab-label">Cart</span><span class="tab-badge" data-cart-count {{ 'hidden' if not cart_count }}>{{ cart_count }}</span></a>
+          <a class="tab tab-icon{{ ' is-active' if ep == 'notifications' }}" href="{{ url_for('notifications') }}"{{ ' aria-current=page' if ep == 'notifications' }} aria-label="Notifications{{ ', ' ~ unread_count ~ ' unread' if unread_count }}">{{ icon('bell', 18) }}<span class="tab-label">Notifications</span>{% if unread_count %}<span class="tab-badge">{{ unread_count if unread_count < 100 else '99+' }}</span>{% endif %}</a>
+          {% endif %}
+        </nav>
+        {% endblock %}
+      </header>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flashes in-shell" role="status">
+            {% for category, message in messages %}<p class="flash flash-{{ category }}">{{ message }}</p>{% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      <main id="main" class="stage-main">{% block content %}{% endblock %}</main>
+    </div>
+  </div>
+  {% if not no_dock %}{{ dock() }}{% endif %}
+  <script src="{{ url_for('static', filename='js/main.js', v='3') }}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

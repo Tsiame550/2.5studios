@@ -1,0 +1,40 @@
+{% extends "shell.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Orders · 2.5 Studios{% endblock %}
+{% block content %}
+<section class="page">
+  <header class="intro">
+    <p class="eyebrow">Order history</p>
+    <h1>{{ 'Your orders.' if orders else 'No orders yet.' }}</h1>
+  </header>
+
+  {% if orders %}
+  <div class="orders">
+    {% for o in orders %}
+    <article class="order">
+      <header class="order-head">
+        <div><span class="muted small">Order</span> <strong>#{{ '%05d'|format(o.number) }}</strong></div>
+        <div class="muted small">{{ o.placed[:10] }}</div>
+        <span class="status {{ 'is-free' if not o.total else 'is-paid' }}">{{ 'Free' if not o.total else 'Paid' }}</span>
+        <strong class="order-total">{{ o.total|price if o.total else 'Free' }}</strong>
+      </header>
+      <ul class="order-items">
+        {% for r in o['items'] %}
+        <li>
+          <span class="order-cover" style="background-image: {% if r.cover %}url('{{ url_for('media', kind='covers', filename=r.cover) }}'){% else %}{{ r.pid|cover_bg }}{% endif %}"></span>
+          <span class="order-name"><a href="{{ url_for('product', pid=r.pid) }}">{{ r.title }}</a><span class="muted small"> by {{ r.seller }} &middot; {{ CATEGORIES[r.category] }}</span></span>
+          <span class="track-price">{{ r.price_cents|price if r.price_cents else 'Free' }}</span>
+          <a class="order-dl" href="{{ url_for('download', pid=r.pid) }}" aria-label="Download {{ r.title }}" title="Download">{{ icon('download', 18) }}</a>
+        </li>
+        {% endfor %}
+      </ul>
+    </article>
+    {% endfor %}
+  </div>
+  <p class="muted small">Checkout is simulated in this build, so every order shows as paid without taking a payment.</p>
+  {% else %}
+  <p class="intro-sub">When you buy something, the receipt and payment status appear here.</p>
+  <a class="btn" href="{{ url_for('discover') }}">Back to Discover</a>
+  {% endif %}
+</section>
+{% endblock %}

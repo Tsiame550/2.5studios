@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Choose your side · 2.5 Studios{% endblock %}
+{% block header_class %} has-border{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block content %}
+<section class="auth-card">
+  <p class="eyebrow">One last step</p>
+  <h1>How will you use 2.5 Studios?</h1>
+  <p class="auth-sub">Listeners shop and build a library. Creators upload and sell. You can't switch later, so choose the one that fits.</p>
+  <form class="form auth-form" method="post" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if error %}<p class="form-error" role="alert">{{ error }}</p>{% endif %}
+    {% set picked = '' %}{% include "_role_picker.html" %}
+    <button class="btn btn-block" type="submit">Continue</button>
+  </form>
+</section>
+{% endblock %}

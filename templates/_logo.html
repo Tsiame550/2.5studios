@@ -1,0 +1,10 @@
+{# 2.45 Studios logo. The artwork is a white-on-transparent PNG used as a mask over a currentColor rect,
+   so it takes the text colour of whatever it sits on (light pages, dark footer, dashboard sidebar, landing).
+   Usage: {% from "_logo.html" import logo_mark %}{{ logo_mark(34) }}  (size = rendered height in px) #}
+{% macro logo_mark(size=34) -%}
+{%- set h = (size * 1) | round | int -%}
+<svg class="logo-mark" height="{{ h }}" viewBox="0 0 942 913" role="img" aria-label="2.45 Studios" xmlns="http://www.w3.org/2000/svg">
+<mask id="logo-m{{ size }}" maskUnits="userSpaceOnUse" x="0" y="0" width="942" height="913"><image href="{{ url_for('static', filename='img/logo.png') }}" width="942" height="913"/></mask>
+<rect width="942" height="913" fill="currentColor" mask="url(#logo-m{{ size }})"/>
+</svg>
+{%- endmacro %}

@@ -1,0 +1,25 @@
+{# One advert. Usage: {% from "_ad.html" import ad_slot %}{{ ad_slot(ad_for("discover_banner"), "banner") }}
+   Renders nothing when there is no live ad, so an empty spot leaves no gap. `variant` is "banner" or "card". #}
+{% macro ad_slot(ad, variant="card") %}{% if ad %}
+{% set has_copy = ad.headline or ad.body or (ad.link_url and ad.cta_label) %}
+{% set tag = 'a' if ad.link_url else 'div' %}
+<aside class="ad ad-{{ variant }}" aria-label="Sponsored">
+  <{{ tag }} class="ad-link"{% if ad.link_url %} href="{{ url_for('ad_go', ad_id=ad.id) }}" rel="sponsored noopener"{% if ad.link_url.startswith('http') %} target="_blank"{% endif %}{% endif %}>
+    <div class="ad-media">
+      {% if ad.kind == 'video' %}
+      <video class="ad-video" src="{{ url_for('media', kind='ads', filename=ad.media) }}"{% if ad.poster %} poster="{{ url_for('media', kind='ads', filename=ad.poster) }}"{% endif %} autoplay muted loop playsinline preload="metadata" disablepictureinpicture{% if ad.alt_text %} aria-label="{{ ad.alt_text }}"{% else %} aria-hidden="true"{% endif %}></video>
+      {% else %}
+      <img src="{{ url_for('media', kind='ads', filename=ad.media) }}" alt="{{ ad.alt_text }}" loading="lazy" decoding="async">
+      {% endif %}
+      <span class="ad-tag">Sponsored</span>
+      {% if has_copy %}
+      <span class="ad-copy">
+        {% if ad.headline %}<strong class="ad-headline">{{ ad.headline }}</strong>{% endif %}
+        {% if ad.body %}<span class="ad-body">{{ ad.body }}</span>{% endif %}
+        {% if ad.link_url and ad.cta_label %}<span class="ad-cta">{{ ad.cta_label }}</span>{% endif %}
+      </span>
+      {% endif %}
+    </div>
+  </{{ tag }}>
+</aside>
+{% endif %}{% endmacro %}

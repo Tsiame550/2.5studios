@@ -1,0 +1,36 @@
+{% extends "shell.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Notifications · 2.5 Studios{% endblock %}
+{% block content %}
+<section class="page">
+  <header class="intro intro-row">
+    <div>
+      <p class="eyebrow">Notifications</p>
+      <h1>{{ 'Stay up to date.' if items else 'Nothing new.' }}</h1>
+    </div>
+    {% if unread_count %}
+    <form method="post" action="{{ url_for('notifications_read') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-sm btn-outline" type="submit">Mark all as read</button>
+    </form>
+    {% endif %}
+  </header>
+
+  {% if items %}
+  <ul class="notes">
+    {% for n in items %}
+    <li class="note{{ '' if n.is_read else ' is-unread' }}">
+      <span class="note-icon">{{ icon({'purchase': 'orders', 'sale': 'dollar', 'release': 'sparkle', 'follow': 'profile'}.get(n.kind, 'bell'), 18) }}</span>
+      <div class="note-body">
+        <p class="note-title">{% if n.url %}<a href="{{ n.url }}">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}</p>
+        {% if n.body %}<p class="muted small">{{ n.body }}</p>{% endif %}
+      </div>
+      <time class="muted small" datetime="{{ n.created_at }}">{{ n.created_at[:10] }}</time>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="intro-sub">Purchase updates, sales and account messages will show up here.</p>
+  {% endif %}
+</section>
+{% endblock %}

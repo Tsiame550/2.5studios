@@ -1,0 +1,56 @@
+{% extends "admin/base.html" %}
+{% block title %}Ads{% endblock %}
+{% block heading %}Ads{% endblock %}
+{% block sub %}Images and videos for the landing page and Discover. Only published ads inside their dates are shown to visitors.{% endblock %}
+{% macro thumb(ad) -%}
+  {% if ad.kind == 'video' %}
+    {% if ad.poster %}<img class="thumb" src="{{ url_for('media', kind='ads', filename=ad.poster) }}" alt="">
+    {% else %}<video class="thumb" src="{{ url_for('media', kind='ads', filename=ad.media) }}#t=0.5" muted preload="metadata" aria-hidden="true"></video>{% endif %}
+  {% else %}<img class="thumb" src="{{ url_for('media', kind='ads', filename=ad.media) }}" alt="">{% endif %}
+{%- endmacro %}
+{% block content %}
+{% for grp in groups %}
+<section class="panel ad-group">
+  <div class="panel-head">
+    <div class="grow">
+      <h2>{{ grp.placement.label }}</h2>
+      <span class="muted">{{ grp.placement.where }} {{ grp.live }} live now.</span>
+    </div>
+    {% if can('ads.edit') %}<a class="btn" href="{{ url_for('admin.ads_new', placement=grp.placement.key) }}">+ New ad</a>{% endif %}
+  </div>
+  {% if grp["items"] %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>Preview</th><th>Name</th><th>Type</th><th>Status</th><th>Runs</th><th class="r">Views</th><th class="r">Clicks</th><th class="r">CTR</th><th></th></tr></thead>
+      <tbody>
+      {% for i in grp["items"] %}{% set ad = i.ad %}
+        <tr>
+          <td>{{ thumb(ad) }}</td>
+          <td><span class="cell-main">{{ ad.name }}</span>{% if ad.headline %}<span class="cell-sub muted">{{ ad.headline }}</span>{% endif %}</td>
+          <td>{{ ad.kind|capitalize }}</td>
+          <td><span class="badge badge-{{ i.state }}">{{ i.state|capitalize }}</span></td>
+          <td class="muted">{% if ad.starts_at or ad.ends_at %}{{ ad.starts_at or 'now' }} → {{ ad.ends_at or 'open' }}{% else %}Always{% endif %}</td>
+          <td class="r num">{{ '{:,}'.format(ad.views) }}</td>
+          <td class="r num">{{ '{:,}'.format(ad.clicks) }}</td>
+          <td class="r num">{{ i.ctr }}</td>
+          <td class="r nowrap">
+            {% if can('ads.edit') %}<a class="btn" href="{{ url_for('admin.ads_edit', ad_id=ad.id) }}">Edit</a>{% endif %}
+            {% if can('ads.publish') %}
+            <form class="inline" method="post" action="{{ url_for('admin.ads_status', ad_id=ad.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              {% if ad.status == 'live' %}<input type="hidden" name="status" value="paused"><button class="btn" type="submit">Pause</button>
+              {% else %}<input type="hidden" name="status" value="live"><button class="btn btn-go" type="submit">Publish</button>{% endif %}
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty-note muted">Nothing here yet. This spot stays empty on the site until you add and publish an ad.</p>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

@@ -1,0 +1,124 @@
+{% extends "shell.html" %}
+{% from "_icons.html" import icon %}
+{% from "_ad.html" import ad_slot %}
+{% block title %}Discover · 2.5 Studios{% endblock %}
+{% block content %}
+<section class="page has-hang">
+  <div class="hang">
+    <img src="{{ url_for('static', filename='img/hanging-headphones.png') }}" width="880" height="1310" alt="" decoding="async">
+    <button class="hang-hit" type="button" data-play-something aria-label="Play something" title="Play something" hidden></button>
+  </div>
+  <header class="intro">
+    {% if is_creator %}
+    <p class="eyebrow">Marketplace</p>
+    <h1>See what other creators&nbsp;<br>are putting out.</h1>
+    <p class="intro-sub">Browse and preview the catalogue. Buying is for listener accounts.</p>
+    {% else %}
+    <p class="eyebrow">Welcome to 2.5 Studios</p>
+    <h1>Quality beats, sample packs&nbsp;<br>and music tools.</h1>
+    <p class="intro-sub">Find the perfect sound for your next project.</p>
+    {% endif %}
+    <button class="btn hero-play" type="button" data-play-something hidden>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+      Play something
+    </button>
+  </header>
+
+  {{ ad_slot(ad_for("discover_banner"), "banner") }}
+
+  {% set adv = f.tag or f.key or f.bpm_min is not none or f.bpm_max is not none or f.price or f.license or f.exclusive or f.following or f.hide_owned %}
+  <form class="discover-form" method="get" action="{{ url_for('discover') }}" data-live-filter>
+    <div class="toolbar">
+      <div class="pills" role="radiogroup" aria-label="Category">
+        <label class="pill"><input type="radio" name="category" value="" {{ 'checked' if not f.category }}><span>All</span></label>
+        {% for key, label in CATEGORIES.items() %}
+        <label class="pill"><input type="radio" name="category" value="{{ key }}" {{ 'checked' if f.category == key }}><span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+      <label class="search-box">{{ icon('search', 17) }}
+        <input type="search" name="q" value="{{ f.q }}" placeholder="Search" aria-label="Search titles, tags or sellers" aria-keyshortcuts="/">
+      </label>
+      <label class="select-box">
+        <select name="sort" aria-label="Sort by">
+          {% for key, label in SORT_LABELS.items() %}<option value="{{ key }}" {{ 'selected' if f.sort == key }}>{{ label }}</option>{% endfor %}
+        </select>
+        {{ icon('chevron', 16) }}
+      </label>
+      <button class="filters-btn" type="button" data-filters-toggle aria-expanded="{{ 'true' if adv else 'false' }}" aria-controls="filters">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+        Filters <span class="filters-count" data-filters-count hidden></span>
+      </button>
+      <noscript><button class="btn btn-sm" type="submit">Apply</button></noscript>
+    </div>
+
+    <section class="dfilters" id="filters" aria-label="More filters" {{ '' if adv else 'hidden' }}>
+      <div class="filters-sheet-head"><strong>Filters</strong><button type="button" class="filters-x" data-filters-close aria-label="Close filters">&times;</button></div>
+      <div class="filters-grid">
+        {% if facets.tags %}
+        <fieldset class="f-group f-wide">
+          <legend>Genre &amp; vibe</legend>
+          <div class="f-chips">
+            <label class="pill pill-sm"><input type="radio" name="tag" value="" {{ 'checked' if not f.tag }}><span>Any</span></label>
+            {% for t, n in facets.tags %}
+            <label class="pill pill-sm"><input type="radio" name="tag" value="{{ t|lower }}" {{ 'checked' if f.tag == t|lower }}><span>{{ t }} <em>{{ n }}</em></span></label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endif %}
+
+        <fieldset class="f-group f-price">
+          <legend>Price</legend>
+          <div class="f-chips">
+            <label class="pill pill-sm"><input type="radio" name="price" value="" {{ 'checked' if not f.price }}><span>Any</span></label>
+            {% for key, band in PRICE_BANDS.items() %}
+            <label class="pill pill-sm"><input type="radio" name="price" value="{{ key }}" {{ 'checked' if f.price == key }}><span>{{ band[0] }}</span></label>
+            {% endfor %}
+          </div>
+        </fieldset>
+
+        {% if facets.bpm %}
+        <fieldset class="f-group">
+          <legend>Tempo</legend>
+          <div class="f-range">
+            <input type="number" name="bpm_min" inputmode="numeric" min="40" max="300" placeholder="{{ facets.bpm[0] }}" value="{{ f.bpm_min if f.bpm_min is not none }}" aria-label="Minimum BPM">
+            <span aria-hidden="true">to</span>
+            <input type="number" name="bpm_max" inputmode="numeric" min="40" max="300" placeholder="{{ facets.bpm[1] }}" value="{{ f.bpm_max if f.bpm_max is not none }}" aria-label="Maximum BPM">
+            <span class="f-unit">BPM</span>
+          </div>
+        </fieldset>
+        {% endif %}
+
+        {% if facets.musical_keys %}
+        <div class="f-group">
+          <label class="f-label" for="f-key">Key</label>
+          <label class="select-box select-box-sm"><select id="f-key" name="key"><option value="">Any key</option>{% for k in facets.musical_keys %}<option value="{{ k }}" {{ 'selected' if f.key|lower == k|lower }}>{{ k }}</option>{% endfor %}</select>{{ icon('chevron', 14) }}</label>
+        </div>
+        {% endif %}
+
+        {% if facets.licences|length > 1 %}
+        <div class="f-group">
+          <label class="f-label" for="f-lic">Licence</label>
+          <label class="select-box select-box-sm"><select id="f-lic" name="license"><option value="">Any licence</option>{% for k in facets.licences %}<option value="{{ k }}" {{ 'selected' if f.license == k }}>{{ LICENSES[k].name }}</option>{% endfor %}</select>{{ icon('chevron', 14) }}</label>
+        </div>
+        {% endif %}
+
+      </div>
+      <div class="filters-foot">
+        <div class="f-toggles">
+          {% if facets.any_exclusive %}<label class="f-toggle"><input type="checkbox" name="exclusive" value="1" {{ 'checked' if f.exclusive }}><span>Exclusive only</span></label>{% endif %}
+          {% if g.user %}
+          <label class="f-toggle"><input type="checkbox" name="following" value="1" {{ 'checked' if f.following }}><span>From creators I follow</span></label>
+          <label class="f-toggle"><input type="checkbox" name="hide_owned" value="1" {{ 'checked' if f.hide_owned }}><span>Hide what I own</span></label>
+          {% endif %}
+        </div>
+        <div class="filters-actions">
+          <a class="clear-all" href="{{ clear_url }}" data-filter-link>Clear all</a>
+          <button type="button" class="btn btn-sm" data-filters-close data-show-btn>Show {{ total }} result{{ '' if total == 1 else 's' }}</button>
+        </div>
+      </div>
+    </section>
+  </form>
+
+  <div id="results" aria-live="polite" data-view="grid">{% include "_discover_results.html" %}</div>
+</section>
+{% endblock %}

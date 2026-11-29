@@ -1,0 +1,42 @@
+{% extends "shell.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Library · 2.5 Studios{% endblock %}
+{% block content %}
+<section class="page">
+  <header class="intro intro-art">
+    <p class="eyebrow">Your library</p>
+    <h1>{{ 'Everything you own.' if items else 'Your library is empty.' }}</h1>
+    {% if items %}<p class="intro-sub">{{ items|length }} item{{ '' if items|length == 1 else 's' }}. Download them again any time.</p>{% endif %}
+  </header>
+
+  {% if items %}
+  <ul class="tracks">
+    {% for p in items %}
+    <li class="track track-lib" data-track>
+      <div class="track-cover" style="background-image: {% if p.cover %}url('{{ url_for('media', kind='covers', filename=p.cover) }}'){% else %}{{ p.id|cover_bg }}{% endif %}">
+        <a class="card-link" href="{{ url_for('product', pid=p.id) }}" aria-label="View {{ p.title }}"></a>
+        {% if p.preview %}
+        <button class="play-btn" type="button" aria-pressed="false" aria-label="Play preview of {{ p.title }}"
+                data-src="{{ url_for('media', kind='previews', filename=p.preview) }}"
+                data-pid="{{ p.id }}" data-title="{{ p.title }}" data-seller="{{ p.seller }}"
+                data-url="{{ url_for('product', pid=p.id) }}"
+                data-bg="{% if p.cover %}url('{{ url_for('media', kind='covers', filename=p.cover) }}'){% else %}{{ p.id|cover_bg }}{% endif %}"
+                data-peaks="{{ (p.id|wave_peaks)|tojson|forceescape }}">
+          {% include "_play_icons.html" %}
+        </button>
+        {% endif %}
+      </div>
+      <div class="track-info">
+        <h2 class="track-title"><a href="{{ url_for('product', pid=p.id) }}">{{ p.title }}</a></h2>
+        <p class="track-by">by {{ p.seller }} &middot; {{ CATEGORIES[p.category] }} &middot; bought {{ p.bought_at[:10] }}</p>
+      </div>
+      <a class="btn btn-sm btn-outline dl-btn" href="{{ url_for('download', pid=p.id) }}">{{ icon('download', 16) }} Download</a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="intro-sub">Beats, songs, sample packs and tools you buy will show up here, ready to download again.</p>
+  <a class="btn" href="{{ url_for('discover') }}">Back to Discover</a>
+  {% endif %}
+</section>
+{% endblock %}

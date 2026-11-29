@@ -1,0 +1,68 @@
+{% extends "shell.html" %}
+{% from "_social.html" import follow_btn, share_btn, trend_row %}
+{% block title %}{{ c.username }} · 2.5 Studios{% endblock %}
+{% block meta %}
+  <meta property="og:site_name" content="2.5 Studios">
+  <meta property="og:type" content="profile">
+  <meta property="og:title" content="{{ c.username }} on 2.5 Studios">
+  <meta property="og:description" content="{{ (c.bio or 'Beats, songs and sounds on 2.5 Studios.')[:200] }}">
+  <meta property="og:url" content="{{ url_for('creator', username=c.username, _external=True) }}">
+  {% if share_cover %}<meta property="og:image" content="{{ request.url_root.rstrip('/') ~ cover_src(share_cover) }}">{% endif %}
+  <meta name="twitter:card" content="summary">
+{% endblock %}
+{% block content %}
+<section class="page creator-page">
+  <header class="creator-head">
+    <span class="profile-avatar creator-avatar" aria-hidden="true">{% set av = avatar_url(c.avatar) %}{% if av %}<img src="{{ av }}" alt="">{% else %}{{ c.username[:1]|upper }}{% endif %}</span>
+    <div class="creator-id">
+      <p class="eyebrow">Creator</p>
+      <h1>{{ c.username }}</h1>
+      {% if c.bio %}<p class="creator-bio">{{ c.bio }}</p>{% endif %}
+      {% if links %}
+      <ul class="link-chips" aria-label="Links">
+        {% for label, url in links %}<li><a href="{{ url }}" target="_blank" rel="noopener nofollow">{{ label }}</a></li>{% endfor %}
+      </ul>
+      {% endif %}
+    </div>
+    <div class="creator-actions">
+      {% if is_self %}
+        <a class="btn btn-outline" href="{{ url_for('settings') }}">Edit profile</a>
+      {% else %}
+        {{ follow_btn(c.username, c.username|lower in following_names, 'lg') }}
+      {% endif %}
+      {{ share_btn(url_for('creator', username=c.username, _external=True), c.username ~ ' on 2.5 Studios', 'Check out ' ~ c.username ~ ' on 2.5 Studios', 'btn btn-outline') }}
+    </div>
+  </header>
+
+  <dl class="creator-stats">
+    <div><dt>Followers</dt><dd data-follower-count="{{ c.username }}">{{ follower_total }}</dd></div>
+    <div><dt>Listings</dt><dd>{{ products|length }}</dd></div>
+    <div><dt>Plays</dt><dd>{{ '{:,}'.format(plays) }}</dd></div>
+  </dl>
+
+  {% if popular %}
+  <section class="shelf" aria-labelledby="shelf-pop">
+    <h2 class="shelf-title" id="shelf-pop">Most played</h2>
+    {{ trend_row(popular) }}
+  </section>
+  {% endif %}
+
+  <section class="shelf" aria-labelledby="shelf-all">
+    <h2 class="shelf-title" id="shelf-all">Listings</h2>
+    <div id="results">
+      {% if products %}{% include "_results.html" %}{% else %}<p class="muted">No listings yet.</p>{% endif %}
+    </div>
+  </section>
+
+  {% if followers %}
+  <section class="shelf" aria-labelledby="shelf-fol">
+    <h2 class="shelf-title" id="shelf-fol">Recent followers</h2>
+    <ul class="follower-chips">
+      {% for f in followers %}
+      <li>{% if f.role == 'creator' %}<a href="{{ url_for('creator', username=f.username) }}">{{ f.username }}</a>{% else %}<span>{{ f.username }}</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,58 @@
+{# Follow and Share buttons, plus the Trending and Top-creators shelves. #}
+{% macro follow_btn(name, on=False, size='') %}
+{% if not g.user or g.user.username != name %}
+<button class="follow-btn{{ ' ' ~ size if size }}{{ ' is-on' if on }}" type="button" data-follow="{{ name }}" aria-pressed="{{ 'true' if on else 'false' }}">
+  <span class="f-off">Follow</span><span class="f-on">Following</span>
+</button>
+{% endif %}
+{% endmacro %}
+
+{% macro share_btn(url, title, text='', cls='btn btn-outline btn-sm') %}
+<button class="{{ cls }} share-btn" type="button" data-share data-url="{{ url }}" data-title="{{ title }}" data-text="{{ text }}">
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
+  Share
+</button>
+{% endmacro %}
+
+{% macro trend_row(items) %}
+<ol class="trend-row">
+  {% for p in items %}
+  {% set src = cover_src(p) %}
+  {% set bg %}{% if src %}url('{{ src }}'){% else %}{{ p.id|cover_bg }}{% endif %}{% endset %}
+  <li class="trend">
+    <span class="trend-rank" aria-hidden="true">{{ loop.index }}</span>
+    <div class="trend-cover" style="background-image: {{ p.id|cover_bg }}">
+      {% if src %}<img class="card-img" src="{{ src }}" alt="" width="96" height="96" loading="lazy" decoding="async">{% endif %}
+      <a class="card-link" href="{{ url_for('product', pid=p.id) }}" aria-label="View {{ p.title }}"></a>
+      <button class="play-btn" type="button" aria-pressed="false" aria-label="Play preview of {{ p.title }}"
+              data-src="{{ url_for('media', kind='previews', filename=p.preview) }}"
+              data-pid="{{ p.id }}" data-title="{{ p.title }}" data-seller="{{ p.seller }}"
+              data-url="{{ url_for('product', pid=p.id) }}" data-bg="{{ bg|trim }}"
+              data-peaks="{{ (p.id|wave_peaks)|tojson|forceescape }}">
+        {% include "_play_icons.html" %}
+      </button>
+    </div>
+    <div class="trend-meta">
+      <a class="trend-title" href="{{ url_for('product', pid=p.id) }}">{{ p.title }}</a>
+      <a class="trend-by" href="{{ url_for('creator', username=p.seller) }}">{% set av = avatar_url(p.seller_avatar) %}{% if av %}<img class="mini-avatar" src="{{ av }}" alt="" width="18" height="18" loading="lazy" decoding="async">{% endif %}{{ p.seller }}</a>
+      <span class="trend-plays">{{ '{:,}'.format(p.plays) }} play{{ '' if p.plays == 1 else 's' }}</span>
+    </div>
+  </li>
+  {% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro crew_row(items, following) %}
+<ul class="crew-row">
+  {% for c in items %}
+  <li class="crew">
+    <a class="crew-avatar" href="{{ url_for('creator', username=c.username) }}" aria-hidden="true" tabindex="-1">{% set av = avatar_url(c.avatar) %}{% if av %}<img src="{{ av }}" alt="" loading="lazy" decoding="async">{% else %}{{ c.username[:1]|upper }}{% endif %}</a>
+    <div class="crew-meta">
+      <a class="crew-name" href="{{ url_for('creator', username=c.username) }}">{{ c.username }}</a>
+      <span class="crew-sub"><span data-follower-count="{{ c.username }}">{{ c.followers }}</span> <span data-follower-word>{{ 'follower' if c.followers == 1 else 'followers' }}</span> &middot; {{ c.listings }} listing{{ '' if c.listings == 1 else 's' }}</span>
+    </div>
+    {{ follow_btn(c.username, c.username|lower in following) }}
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}

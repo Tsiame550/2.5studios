@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Console{% endblock %} · 2.5 Studios Admin</title>
+  <link rel="stylesheet" href="{{ url_for('admin.static', filename='admin.css') }}">
+  <script src="{{ url_for('admin.static', filename='admin.js') }}" defer></script>
+</head>
+<body{% if unlock_expires %} data-expires="{{ unlock_expires }}" data-unlock-url="{{ url_for('admin.unlock') }}"{% endif %} data-commands='{{ commands|tojson }}'>
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-dashboard" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+  <symbol id="i-audit" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+  <symbol id="i-ads" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><circle cx="9" cy="10.5" r="1.5"/><path d="M3 17l5-4 4 3 3-2 6 4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></symbol>
+</svg>
+{% block body %}
+<a class="skip" href="#main">Skip to content</a>
+<div class="shell">
+  <aside class="side" aria-label="Console navigation">
+    <a class="brand" href="{{ url_for('admin.index') }}"><span class="brand-mark">2.5</span> Studios Admin</a>
+    <nav class="nav">
+      {% for item in nav %}
+      {% set here = request.endpoint == item.endpoint or request.endpoint.startswith(item.endpoint ~ '_') %}
+      <a class="nav-item{% if here %} is-active{% endif %}" href="{{ url_for(item.endpoint) }}"{% if here %} aria-current="page"{% endif %}>
+        <svg class="ico" aria-hidden="true"><use href="#i-{{ item.icon }}"/></svg><span>{{ item.label }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+    <div class="side-foot">
+      <div class="me">
+        <span class="avatar" aria-hidden="true">{{ initials(g.user.username) }}</span>
+        <span class="who"><strong class="ellip">{{ g.user.username }}</strong><span class="muted">{{ staff_role|capitalize }}</span></span>
+        <form method="post" action="{{ url_for('admin.lock_console') }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="icon-btn" type="submit" aria-label="Lock the console" title="Lock the console"><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg></button>
+        </form>
+      </div>
+      <div class="side-meta">
+        {% if unlock_expires %}<span title="The console locks itself after 30 minutes without activity">Locks in <span class="mono" data-countdown>--:--</span></span>{% endif %}
+        <button class="linkbtn" type="button" data-density-toggle>Density</button>
+        <a href="{{ url_for('index') }}">View site</a>
+      </div>
+    </div>
+  </aside>
+  <div class="main-col">
+    <header class="top">
+      <div class="top-title">
+        <h1>{% block heading %}Console{% endblock %}</h1>
+        <p class="sub">{% block sub %}{% endblock %}</p>
+      </div>
+      <span class="spacer"></span>
+      <button class="search" type="button" data-open-palette><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><span class="grow">Search screens…</span><kbd>Ctrl K</kbd></button>
+      {% if maintenance %}
+        <a class="status is-warn" href="{{ url_for('admin.settings') if can('settings.edit') else '#' }}"><i class="dot"></i>Maintenance mode is on</a>
+      {% else %}
+        <span class="status"><i class="dot"></i>Live · Site online</span>
+      {% endif %}
+      {% if can('settings.edit') %}<a class="icon-btn" href="{{ url_for('admin.settings') }}" aria-label="Settings" title="Settings"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></a>{% endif %}
+    </header>
+    <main id="main" class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}
+
+<div class="toasts" role="status" aria-live="polite">
+  {% for category, message in get_flashed_messages(with_categories=true) %}
+    <div class="toast toast-{{ category }}">{{ message }}</div>
+  {% endfor %}
+</div>
+
+<div class="palette" data-palette hidden>
+  <div class="palette-box" role="dialog" aria-modal="true" aria-label="Jump to">
+    <input class="palette-input" type="text" placeholder="Jump to a screen…" autocomplete="off" aria-label="Jump to a screen">
+    <ul class="palette-list" role="listbox"></ul>
+  </div>
+</div>
+</body>
+</html>

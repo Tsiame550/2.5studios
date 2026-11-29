@@ -1,0 +1,16 @@
+{% extends "shell.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Favourites · 2.5 Studios{% endblock %}
+{% block content %}
+<section class="page">
+  <header class="intro intro-art">
+    <p class="eyebrow">Your favourites</p>
+    <h1>{{ 'Saved for later.' if products else 'Nothing saved yet.' }}</h1>
+    <p class="intro-sub">{% if products %}Tap the heart on any listing to add or remove it.{% else %}Tap the heart on a listing in Discover to keep it here.{% endif %}</p>
+  </header>
+  <div id="results" class="intro-gap">
+  {% if products %}{% include "_results.html" %}
+  {% else %}<div class="empty"><p><a class="btn btn-sm" href="{{ url_for('discover') }}">Browse Discover</a></p></div>{% endif %}
+  </div>
+</section>
+{% endblock %}

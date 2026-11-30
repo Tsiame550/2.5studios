@@ -15,7 +15,7 @@
       <header class="order-head">
         <div><span class="muted small">Order</span> <strong>#{{ '%05d'|format(o.number) }}</strong></div>
         <div class="muted small">{{ o.placed[:10] }}</div>
-        <span class="status {{ 'is-free' if not o.total else 'is-paid' }}">{{ 'Free' if not o.total else 'Paid' }}</span>
+        <span class="status is-free">{{ 'Free' if not o.total else 'Simulated' }}</span>
         <strong class="order-total">{{ o.total|price if o.total else 'Free' }}</strong>
       </header>
       <ul class="order-items">
@@ -31,7 +31,7 @@
     </article>
     {% endfor %}
   </div>
-  <p class="muted small">Checkout is simulated in this build, so every order shows as paid without taking a payment.</p>
+  <p class="muted small">Simulated orders came from the earlier test checkout.</p>
   {% else %}
   <p class="intro-sub">When you buy something, the receipt and payment status appear here.</p>
   <a class="btn" href="{{ url_for('discover') }}">Back to Discover</a>

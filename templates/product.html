@@ -43,12 +43,13 @@
       <a class="btn" href="{{ url_for('download', pid=p.id) }}">Download {{ p.file_name }}</a>
     {% elif is_creator %}
       <p class="muted">You're signed in as a creator, so you can preview but not buy. Use a listener account to shop.</p>
+    {% elif payment_notice %}
+      <p class="muted">{{ payment_notice }}</p>
     {% else %}
       <form method="post" action="{{ url_for('buy', pid=p.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-lg" type="submit">{{ 'Get for free' if not p.price_cents else 'Buy now' }}</button>
+        <button class="btn btn-lg" type="submit">Get for free</button>
       </form>
-      <p class="muted small">Checkout is simulated in this build. No payment is taken.</p>
     {% endif %}
     {{ full(p) }}
   </div>

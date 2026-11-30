@@ -18,6 +18,7 @@ import click
 
 import migrations
 from admin import ad_click, enforce_maintenance, init_admin, pick_ad
+from admin.settings import PAYMENTS_ENABLED, get_setting
 from flask import (Flask, abort, flash, g, jsonify, make_response, redirect, render_template, request,
                    send_from_directory, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -1194,12 +1195,19 @@ def product(pid):
     is_seller = g.user is not None and g.user["id"] == p["seller_id"]
     if not is_seller:
         record_event(pid, "view", once=True)
-    return render_template("product.html", p=p, owned=owned, is_seller=is_seller)
+    return render_template("product.html", p=p, owned=owned, is_seller=is_seller,
+                           payment_notice=paid_checkout_notice() if p["price_cents"] else None)
 
 
 # --------------------------------------------------------------------------- #
 # Buying and downloading
 # --------------------------------------------------------------------------- #
+def paid_checkout_notice():
+    if get_setting(PAYMENTS_ENABLED) is not True:
+        return "Paid checkout is off during the beta."
+    return "Paid checkout is waiting for an M-Pesa connection."
+
+
 def take_exclusive(db, pid):
     """Claim an exclusive listing for the current buyer: only one request can win."""
     return db.execute("UPDATE products SET active = 0 WHERE id = ? AND active = 1", (pid,)).rowcount == 1
@@ -1214,8 +1222,9 @@ def buy(pid):
     if p["seller_id"] == g.user["id"]:
         flash("This is your own listing.", "info")
         return redirect(url_for("product", pid=pid))
-    # NOTE: checkout is simulated. Swap this block for Stripe Checkout (or similar)
-    # and only insert the purchase once the payment webhook confirms it.
+    if p["price_cents"]:
+        flash(paid_checkout_notice(), "info")
+        return redirect(url_for("product", pid=pid))
     db = get_db()
     try:
         if p["exclusive"] and not take_exclusive(db, pid):
@@ -1229,7 +1238,7 @@ def buy(pid):
                "Exclusive licence: the listing has been taken off the store." if p["exclusive"] else "",
                url_for("product", pid=pid))
         db.commit()
-        flash("Purchased. Your download is ready.", "ok")
+        flash("Your download is ready.", "ok")
     except sqlite3.IntegrityError:
         db.rollback()
         flash("You already own this.", "info")
@@ -1310,7 +1319,8 @@ def cart():
         return redirect(url_for("dashboard"))
     items = cart_products()
     total = sum(p["price_cents"] for p in items)
-    return render_template("cart.html", items=items, total=total)
+    return render_template("cart.html", items=items, total=total,
+                           payment_notice=paid_checkout_notice() if total else None)
 
 
 @app.post("/cart/checkout")
@@ -1319,8 +1329,9 @@ def checkout():
     items = cart_products()
     if not items:
         return redirect(url_for("cart"))
-    # NOTE: checkout is simulated, same as buy(). Replace with Stripe Checkout and
-    # only record the purchases once the payment webhook confirms them.
+    if any(p["price_cents"] for p in items):
+        flash(paid_checkout_notice(), "info")
+        return redirect(url_for("cart"))
     db, bought, sold_out = get_db(), 0, 0
     for p in items:
         if p["seller_id"] == g.user["id"]:
@@ -1341,7 +1352,7 @@ def checkout():
                "Your downloads are ready in your library.", url_for("library"))
     db.commit()
     session.pop("cart", None)
-    flash(f"Purchased {bought} item{'s' if bought != 1 else ''}. Your downloads are in your library.", "ok")
+    flash("Your downloads are ready.", "ok")
     if sold_out:
         flash(f"{sold_out} exclusive{'s were' if sold_out != 1 else ' was'} sold to someone else and left out.", "info")
     return redirect(url_for("library"))

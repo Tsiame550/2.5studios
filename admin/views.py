@@ -286,15 +286,41 @@ def audit_log():
 def settings():
     if request.method == "POST":
         return _save_settings()
-    return render_template("admin/settings.html", values=site_settings.all_settings(),
-                           registry=site_settings.SETTINGS)
+    values = site_settings.all_settings()
+    return render_template("admin/settings.html", values=values, registry=_general_settings(),
+                           payments_enabled=values[site_settings.PAYMENTS_ENABLED] is True)
+
+
+def _general_settings():
+    return {key: setting for key, setting in site_settings.SETTINGS.items()
+            if key != site_settings.PAYMENTS_ENABLED}
+
+
+@bp.post("/settings/payments")
+@sec.staff_required("settings.edit")
+@sec.sudo_required
+def set_payments():
+    desired = request.form.get("enabled")
+    if desired not in ("0", "1"):
+        abort(400)
+    enabled = desired == "1"
+    key = site_settings.PAYMENTS_ENABLED
+    current = site_settings.get_setting(key) is True
+    if current != enabled:
+        site_settings.save(key, enabled, g.user["id"])
+        audit("settings.update", "setting", key, before={key: current}, after={key: enabled})
+        get_db().commit()
+    message = ("Switch on. Paid checkout is waiting for M-Pesa to be connected."
+               if enabled else "Paid checkout is off. Free downloads are available.")
+    flash(message, "ok")
+    return redirect(url_for("admin.settings"))
 
 
 @sec.sudo_required
 def _save_settings():
     current = site_settings.all_settings()
     submitted, errors = {}, []
-    for key, setting in site_settings.SETTINGS.items():
+    for key, setting in _general_settings().items():
         try:
             submitted[key] = site_settings.parse(setting, request.form.get(key, ""))
         except site_settings.SettingError as exc:

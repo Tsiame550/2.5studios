@@ -9,6 +9,7 @@ from pathlib import Path
 os.environ["STUDIOS_DATA_DIR"] = tempfile.mkdtemp()
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import app as studios  # noqa: E402
+from admin.settings import PAYMENTS_ENABLED, save  # noqa: E402
 
 
 def token(client, url="/login"):
@@ -69,9 +70,10 @@ class Smoke(unittest.TestCase):
 
         remix = self.seller.post("/studio/new", content_type="multipart/form-data", data={
             "csrf_token": token(self.seller, "/studio/new"), "title": "Night Remix Tape",
-            "category": "beat", "price": "5", "description": "Remix", "file": (io.BytesIO(b"PKzip"), "remix.zip"),
+            "category": "beat", "price": "0", "description": "Remix", "file": (io.BytesIO(b"PKzip"), "remix.zip"),
         })
         self.assertEqual(remix.status_code, 302)
+        remix_id = int(remix.headers["Location"].rsplit("/", 1)[-1])
         search_url = "/discover?partial=1&q=night+tape"
         recommended = self.buyer.get(search_url).get_data(as_text=True)
         newest = self.buyer.get(search_url + "&sort=new").get_data(as_text=True)
@@ -82,23 +84,37 @@ class Smoke(unittest.TestCase):
         register(self.buyer, "bob", "listener")
         self.assertEqual(self.buyer.post(f"/product/{pid}/buy", data={}).status_code, 400)
         self.assertEqual(self.buyer.get(f"/product/{pid}/download").status_code, 403)
-        t = token(self.buyer, f"/product/{pid}")
-        self.assertEqual(self.buyer.post(f"/product/{pid}/buy", data={"csrf_token": t}).status_code, 302)
-        d = self.buyer.get(f"/product/{pid}/download")
-        self.assertEqual(d.status_code, 200)
-        self.assertEqual(d.data, b"PKzip")
+        t = token(self.buyer, f"/product/{remix_id}")
+        for enabled in (False, True):
+            with studios.app.app_context():
+                save(PAYMENTS_ENABLED, enabled, None)
+                studios.get_db().commit()
+            expected = ("waiting for an M-Pesa connection" if enabled else "off during the beta")
+            self.assertIn(expected, self.buyer.get(f"/product/{pid}").get_data(as_text=True))
+            self.assertEqual(self.buyer.post(f"/product/{pid}/buy", data={"csrf_token": t}).status_code, 302)
+            self.assertEqual(self.buyer.get(f"/product/{pid}/download").status_code, 403)
+            self.buyer.post(f"/cart/add/{pid}", data={"csrf_token": t})
+            self.buyer.post(f"/cart/add/{remix_id}", data={"csrf_token": t})
+            self.assertEqual(self.buyer.post("/cart/checkout", data={"csrf_token": t}).status_code, 302)
+            self.assertEqual(self.buyer.get(f"/product/{pid}/download").status_code, 403)
+            self.assertEqual(self.buyer.get(f"/product/{remix_id}/download").status_code, 403)
 
-        # seller dashboard shows sale; preview is public
-        dash = self.seller.get("/studio").get_data(as_text=True)
-        self.assertIn("$9.99", dash)
+        self.buyer.post(f"/cart/remove/{pid}", data={"csrf_token": t})
+        self.assertEqual(self.buyer.post("/cart/checkout", data={"csrf_token": t}).status_code, 302)
+        with self.buyer.get(f"/product/{remix_id}/download") as download:
+            self.assertEqual(download.status_code, 200)
+            self.assertEqual(download.data, b"PKzip")
+
         prev = re.search(r"/media/previews/[\w.]+", self.buyer.get(f"/product/{pid}").get_data(as_text=True))
-        self.assertEqual(self.buyer.get(prev.group(0)).status_code, 200)
+        with self.buyer.get(prev.group(0)) as preview:
+            self.assertEqual(preview.status_code, 200)
 
-        # remove listing: hidden from discover, buyer keeps access
+        # Removed listings stay available to buyers who already claimed them.
         t = token(self.seller, "/dashboard")
-        self.seller.post(f"/product/{pid}/remove", data={"csrf_token": t})
-        self.assertNotIn("Night Tape", self.buyer.get("/discover").get_data(as_text=True))
-        self.assertEqual(self.buyer.get(f"/product/{pid}/download").status_code, 200)
+        self.seller.post(f"/product/{remix_id}/remove", data={"csrf_token": t})
+        self.assertNotIn("Night Remix Tape", self.buyer.get("/discover").get_data(as_text=True))
+        with self.buyer.get(f"/product/{remix_id}/download") as download:
+            self.assertEqual(download.status_code, 200)
 
     def test_listening_hub_is_personal_and_tracks_replays(self):
         listener = self.buyer

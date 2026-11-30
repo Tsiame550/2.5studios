@@ -186,6 +186,26 @@ class Admin(unittest.TestCase):
         self.assertEqual(json.loads(row["after_json"]), {"site.maintenance_message": "Back soon"})
         self.assertEqual(row["actor_name"], "owner9")
 
+    def test_payment_switch_requires_owner_and_is_audited(self):
+        staff = make_user("payment_ads", "ads")
+        unlock(staff)
+        t = token(staff, "/settings")
+        self.assertEqual(staff.post("/admin/settings/payments", data={"csrf_token": t, "enabled": "1"}).status_code, 403)
+        owner = make_user("payment_owner", "owner")
+        unlock(owner)
+        t = token(owner, "/admin/settings")
+        self.assertEqual(owner.post("/admin/settings/payments", data={"enabled": "1"}).status_code, 400)
+        for enabled, value in (("1", True), ("0", False)):
+            response = owner.post("/admin/settings/payments", data={"csrf_token": t, "enabled": enabled})
+            self.assertEqual(response.status_code, 302)
+            with db() as d:
+                row = d.execute("SELECT value_json FROM site_settings WHERE key = 'payments.enabled'").fetchone()
+                entry = d.execute(
+                    "SELECT after_json FROM admin_audit WHERE target_id = 'payments.enabled' ORDER BY id DESC"
+                ).fetchone()
+            self.assertIs(json.loads(row["value_json"]), value)
+            self.assertEqual(json.loads(entry["after_json"]), {"payments.enabled": value})
+
     def test_maintenance_mode_blocks_visitors_but_not_staff(self):
         owner = make_user("owner10", "owner")
         unlock(owner)

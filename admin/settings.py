@@ -21,7 +21,10 @@ class Setting:
     maximum: int = 1_000_000   # int
 
 
+PAYMENTS_ENABLED = "payments.enabled"
+
 SETTINGS = {s.key: s for s in (
+    Setting(PAYMENTS_ENABLED, "bool", False, "Paid checkout"),
     Setting("site.maintenance", "bool", False, "Maintenance mode",
             "Visitors see a notice instead of the site. Staff can still sign in and use the console."),
     Setting("site.maintenance_message", "text", "We're making some improvements and will be back shortly.",

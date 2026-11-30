@@ -3,6 +3,18 @@
 {% block heading %}Settings{% endblock %}
 {% block sub %}Saving asks for your password if you have not confirmed it in the last 5 minutes{% endblock %}
 {% block content %}
+<form method="post" action="{{ url_for('admin.set_payments') }}" class="card form-card">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="enabled" value="{{ '0' if payments_enabled else '1' }}">
+  <div class="setting">
+    <div>
+      <strong>Paid checkout</strong>
+      <p class="muted">{{ 'On · waiting for an M-Pesa connection' if payments_enabled else 'Off · free-download beta' }}</p>
+      <p class="muted">Paid orders require a verified M-Pesa payment. Free downloads work with either setting.</p>
+    </div>
+    <button class="btn btn-primary" type="submit">{{ 'Turn payments off' if payments_enabled else 'Turn payments on' }}</button>
+  </div>
+</form>
 <form method="post" class="card form-card">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {% for key, s in registry.items() %}

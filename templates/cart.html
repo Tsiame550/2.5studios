@@ -31,12 +31,16 @@
 
   <div class="cart-total">
     <p><span class="muted">Total</span> <strong>{{ total|price if total else 'Free' }}</strong></p>
+    {% if not payment_notice %}
     <form method="post" action="{{ url_for('checkout') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button class="btn btn-lg" type="submit">{{ 'Check out' if g.user else 'Sign in to check out' }}</button>
     </form>
+    {% endif %}
   </div>
-  <p class="muted small">Checkout is simulated in this build. No payment is taken.</p>
+  {% if payment_notice %}
+  <p class="muted small">{{ payment_notice }} Remove paid items to claim any free items in this cart.</p>
+  {% endif %}
   {% else %}
   <p class="intro-sub">Add a beat, pack or tool and it will wait for you here.</p>
   <a class="btn" href="{{ url_for('discover') }}">Back to Discover</a>
